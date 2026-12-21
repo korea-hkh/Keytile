@@ -2,9 +2,9 @@
 
 | 항목 | 내용 |
 | :--- | :--- |
-| **문서 개정** | Rev 3.1 (최종 자체 기술 리뷰 반영) |
+| **문서 개정** | Rev 3.3 (UI 명칭 '지정 영역'·'스냅 기능' 통일 및 v1.1 실시간 스포트라이트 반영) |
 | **최종 수정일** | 2026-12-21 |
-| **대응 기술 문서** | [TRD.md](TRD.md) (Rev 3.1) |
+| **대응 기술/UI 문서** | [TRD.md](TRD.md) (Rev 3.3), [UI_SPEC.md](UI_SPEC.md) (Rev 1.0) |
 | **지원 정책 (QA 범위)** | **Windows 11 x64** (현재 Microsoft 공식 지원 버전 — 기준 시점 25H2 이상에서 공식 QA 검증). 이전 Windows 11 빌드, Windows 10, ARM64는 Best-Effort(미보증). |
 | **기술 스택** | C# / .NET 10 (`net10.0-windows`, WPF + Win32 P/Invoke) |
 | **배포 모델 (v1.0)** | 포터블 ZIP (`Framework-Dependent x64` 기본 + `Self-Contained x64` 선택). *(전용 인스톨러는 v1.1 검토)* |
@@ -48,8 +48,9 @@ Windows 11에는 기본 창 분할(`Win + 방향키` 1/2·1/4 분할, `Win + Z` 
 | 용어 | 정의 |
 | :--- | :--- |
 | **분할 프리셋 (Split Preset)** | 1/2, 1/3·2/3, 4분할 등 모니터 작업 영역을 유리수 비율로 등분하는 기본 배치 규칙 (총 13종). |
-| **커스텀 존 (Custom Zone)** | 사용자가 위치(`X, Y`), 크기(`Width, Height`), 단위(`%` 또는 `DIP`), 우선순위(`Order`), 개별 단축키를 정의한 창 영역. |
-| **레이아웃 (Layout, v1.2)** | 분할 프리셋 또는 커스텀 존을 하나의 화면 스냅 세트로 묶어 관리하는 상위 단위. |
+| **지정 영역 (`CustomZone`)** | UI 명칭은 **지정 영역**, 코드·JSON 스키마 모델명은 `CustomZone`(`customZones`). 사용자가 위치(`X, Y`), 크기(`Width, Height`), 단위(`%` 또는 `DIP`), 우선 영역 순서(`Order`), 개별 단축키를 정의한 창 영역. |
+| **스냅 기능 (Snap)** | 창을 마우스로 끌면서 `Shift` 키를 누르면 지정 영역 오버레이가 나타나고 드롭 시 해당 영역으로 맞춰지는 기능(UI 명칭: **스냅 기능**). |
+| **레이아웃 (Layout, v1.2)** | 분할 프리셋 또는 지정 영역을 하나의 화면 스냅 세트로 묶어 관리하는 상위 단위. |
 | **작업 영역 (Work Area)** | 모니터 전체 해상도(`rcMonitor`)에서 작업 표시줄 등을 제외한 배치 가능 영역(`MONITORINFO.rcWork`). |
 | **DIP (논리 픽셀)** | 96 DPI를 100% 기준으로 정의한 장치 독립 픽셀 (`물리 픽셀 = RoundAway(dip * monitorDpi / 96.0)`). |
 | **대상 창 (Target Window)** | 단축키 호출 시 현재 포그라운드 활성 창(`GetForegroundWindow`의 루트 창), 드래그 시 사용자가 끌고 있는 창. |
@@ -62,8 +63,8 @@ Windows 11에는 기본 창 분할(`Win + 방향키` 1/2·1/4 분할, `Win + Z` 
 | 구분 | Phase 0 (기술 PoC) | v1.0 (Core MVP) | v1.1 (비주얼 편집·인스톨러·고도화) | v1.2 (레이아웃 시스템) |
 | :--- | :--- | :--- | :--- | :--- |
 | **기본 분할 (키보드)** | PoC-1: 배치 정밀도·최대화 DWM·Hung 창·혼합 DPI 검증 | 13종 기본 분할 프리셋 키보드 제어 (`Win` 키 제외, 안전 보조키 규칙, IME 대응) | 최대화, 중앙 정렬, 직전 크기 Undo, 동일 단축키 사이클 | 레이아웃별 분할 프리셋 템플릿 통합 관리 |
-| **커스텀 존 편집** | — | **A안:** 정밀 수치(`%`/`DIP`) + 실시간 미리보기 + `Order` 우선순위 + 개별 단축키 | **B안:** 전체화면 반투명 비주얼 드래그 에디터, 현재 활성 창 원클릭 캡처 | 분할 + 커스텀을 조합하는 복수 레이아웃 편집 |
-| **마우스 스냅** | PoC-2: 리사이즈/AeroSnap 복원/혼합 DPI/Esc 취소/오버레이/PowerToys 실측 | **[베타] 표준 `Shift + 드래그` 커스텀 존 전용 스냅** (저수준 훅 미사용, 사전 워밍 오버레이) | 커스텀 타이틀바 2차 감지(PoC 통과 시), `Shift` 토글 모드, 가장 가까운 존 스냅, `Shift+Ctrl` 병합 스냅 | **`Shift + 드래그` 대상 선택권** (커스텀 전용 / 분할 포함 레이아웃), 빠른 레이아웃 전환 |
+| **지정 영역 편집** | — | **A안:** 정밀 수치(`%`/`DIP`) + 대형 화면 미리보기(클릭 선택) + 드래그 순서 변경(`Delete` 삭제) + 개별 단축키 | **미리보기 내 드래그·크기 조절 + 실제 화면 스포트라이트(어둡게 & 선택 영역만 밝게)**, **B안:** 전체화면 반투명 비주얼 에디터, 현재 활성 창 원클릭 캡처 | 분할 + 지정 영역을 조합하는 복수 레이아웃 편집 |
+| **스냅 기능 (`Shift+드래그`)** | PoC-2: 리사이즈/AeroSnap 복원/혼합 DPI/Esc 취소/오버레이/PowerToys 실측 | **[베타] 표준 `Shift + 드래그` 지정 영역 전용 스냅** (저수준 훅 미사용, 사전 워밍 오버레이) | 커스텀 타이틀바 2차 감지(PoC 통과 시), `Shift` 토글 모드, 가장 가까운 영역 스냅, `Shift+Ctrl` 인접 영역 병합 스냅 | **스냅 대상 선택권** (지정 영역 전용 / 분할 포함 레이아웃), 빠른 레이아웃 전환 |
 | **멀티 모니터 / DPI** | PoC-1/2에 혼합 DPI 포함 | 단축키(창 모니터), `Shift+드래그`(커서 모니터 — **교차 모니터 2단계 DPI 이동 경로**) | 이전/다음 모니터로 창 보내기 단축키 | 모니터별(가로/세로)·작업 모드별 레이아웃 지정 |
 | **권한 / 배포 / 신뢰성** | PoC-0(메모리), PoC-3(양방향 ACL IPC, `TaskbarCreated`) | 포터블 배포, 일반 자동 실행(`HKCU Run`), 수동 관리자 재시작, 보호 경로 한정 관리자 자동 실행(`AdminTaskScheduler`), 원자적 저장 + 장기 스냅샷 3세대, PowerToys 정밀 안내 | 전용 인스톨러(`Program Files` 기본 설치 + 제거 시 정리), 창 간격(Gap)/여백, 제외 앱 목록, 설정 Export/Import, OSD 토스트 | 레이아웃별 개별 Gap, `schemaVersion` 자동 마이그레이션 |
 
@@ -84,25 +85,34 @@ Windows 11에는 기본 창 분할(`Win + 방향키` 1/2·1/4 분할, `Win + Z` 
      - **문자(`A~Z`), 숫자(`0~9`), 기호, 방향키, 넘패드 등 일반 키:** 반드시 **보조키 2개 이상**(`Ctrl+Alt`, `Ctrl+Shift`, `Alt+Shift`, `Ctrl+Alt+Shift`)을 요구. *(이로써 `Shift+A` 대문자 차단, `Alt+F` 메뉴 가로채기, `Ctrl+C`/`Shift+Left` 편집 방해를 원천 방지.)*
      - **펑션키(`F1~F12`):** 보조키 1개 이상(`Ctrl`, `Alt`, `Shift` 중 1+) 허용.
    - **OS 예약 차단 목록 (확정 13종):** `Alt+Tab`, `Alt+Shift+Tab`, `Alt+F4`, `Alt+Esc`, `Alt+Space`, `Ctrl+Alt+Delete`, `Ctrl+Shift+Esc`, `Ctrl+Esc`, `PrintScreen`, `Pause`, `LWin`, `RWin`, `Apps`.
-   - **초기 기본값 정책:** 최초 실행 시 기본값은 **미할당**으로 두고, 노트북·텐키리스 키보드에서도 NumLock 및 다국어 입력기 전환(`Alt+Shift`) 충돌 없이 동작하는 원클릭 추천 프리셋 세트 제공(예: 세트 A `Ctrl+Alt+문자(H/L/K/J, D/F/G, U/I/O/P)`, 세트 B `Ctrl+Alt+Shift+방향키 + D/F/G + U/I/J/K`). `Alt+Shift` 조합을 수동 등록할 경우 다국어 입력기 전환 주의 안내, NumPad 키 수동 등록 시 *"NumLock이 켜진 상태에서만 동작합니다"* 안내 표시.
+   - **초기 기본값 및 첫 실행 10초 체험 유도:**
+     - 최초 실행 시 바로 사용할 수 있도록 기본 단축키 13종을 사전 할당하고, 상단에 닫기 가능한 **10초 체험 유도 배너**(*"아무 창이나 클릭한 뒤 `Alt + Shift + ←`를 눌러 바로 체험해 보세요"*)와 `기본값 복원` / `전체 비우기` 버튼을 제공.
+       - **1/2 분할:** `Alt + Shift + ← / → / ↑ / ↓`
+       - **1/3 분할:** `Ctrl + Alt + ← / ↓ / →`
+       - **2/3 분할:** `Ctrl + Alt + A` (좌 2/3) / `Ctrl + Alt + S` (우 2/3)
+       - **쿼터뷰 (4분할):** `Ctrl + Alt + U / I / J / K` (좌상 / 우상 / 좌하 / 우하)
+     - 타 앱과 충돌 감지 시 해당 항목 옆에 경고 배지를 표시하며, `Alt+Shift` 다국어 입력기 전환 및 수동 NumPad 등록 시 `NumLock` 주의 안내를 제공. *(복수 단축키 프로필 `설정 1/2/+` 전환은 v1.1 로드맵)*
    - **한국어 IME 대응:** 단축키 녹화 중 IME를 비활성화하고 WPF `ImeProcessedKey`/`SystemKey`를 정상 인식.
    - **충돌 표시:** Keytile 내부 중복은 저장 전 차단, OS `RegisterHotKey` 등록 실패 시 *"다른 앱 또는 Windows에서 이미 사용 중인 단축키입니다"* 경고 배지 표시(선점 앱 이름은 OS API 한계로 미표시).
 
 ---
 
-### FR-02. 커스텀 존 관리 — A안 (정밀 수치 편집 + 실시간 미리보기)
-1. **데이터 모델 (`CustomZone`):**
-   - `Id`, `Name`, `Order` (사용자 지정 레이어 우선순위, 낮을수록 상위), `Unit` (`Percentage` | `Dip`), `X`, `Y`, `Width`, `Height` (최소 `5%` 또는 `120 DIP`), `Hotkey` (선택, FR-01 규칙 동일), `EnableDragSnap` (기본 `true`), `AccentColor`.
-2. **A안 편집 UI:**
-   - 좌측 목록: 추가 / 복제 / 삭제 / 위·아래 순서(`Order`) 이동.
-   - 우측 패널: 수치 입력 + **전체 커스텀 존 윤곽선을 `Order` 순으로 함께 표시하는 실시간 축소 미리보기 캔버스(선택 존 강조 + 비선택 존 반투명 윤곽선)** + `DIP` 선택 시 기준 모니터 환산 물리 픽셀 병기 + 단위 전환 시 자동 환산 + 개별 단축키 녹화 + `Shift+드래그` 표시 토글.
+### FR-02. 지정 영역 설정 — A안 (대형 미리보기 + 정밀 수치 편집)
+1. **데이터 모델 (`CustomZone` / UI 명칭: `지정 영역`):**
+   - `Id`, `Name`, `Order` (우선 영역 순서, 낮을수록 상위), `Unit` (`Percentage` | `Dip`), `X`, `Y`, `Width`, `Height` (최소 `5%` 또는 `120 DIP`), `Hotkey` (선택, FR-01 규칙 동일), `EnableDragSnap` (스냅 기능 표시, 기본 `true`), `AccentColor`.
+2. **A안 편집 UI (확정 레이아웃):**
+   - **상단 1줄 헤더:** 좌측 **`지정 영역 설정 ?`**(원형 `?` 마우스오버 도움말) + 우측 **`+ 영역 추가`**.
+   - **본문 2단 구성:**
+     - **좌측 (대형 미리보기 + 컴팩트 세부 설정):** 전체 지정 영역 윤곽선을 `Order` 순으로 표시하는 **`화면 미리보기`**(클릭 선택, 기준 모니터 선택 및 환산 픽셀 표시) + 하단 세부 설정 카드(`영역 이름`, `단위(%·px)` `?` 도움말, `X/Y/너비/높이`, `단축키`, **`스냅 기능` 토글 스위치**).
+     - **우측 (`저장된 지정 영역` 1열 목록):** **`우선 영역 순서 ?`** 도움말, 화살표·좌표 수치 없이 **드래그 앤 드롭(`⋮⋮`) 순서 변경**, 미설정 단축키는 **`단축키 미지정`** 표기, 항목 선택 후 **`Delete` 키 즉시 삭제**.
+   - **하단 구분선 바:** 빠른 템플릿 없이 우측 **`[복제] [삭제]`** 버튼만 간결하게 배치.
 
 ---
 
-### FR-03. [베타] `Shift + 드래그` 커스텀 존 전용 스냅
+### FR-03. [베타] 스냅 기능 (`Shift + 드래그` 지정 영역 전용 스냅)
 1. **표시 대상 및 대상 모니터:**
-   - `EnableDragSnap == true`인 커스텀 존만 표시(기본 분할 미표시; v1.2에서 분할 포함 레이아웃 선택권 확장).
-   - **대상 모니터는 마우스 커서가 위치한 모니터(`MonitorFromPoint`)**이며, 다른 DPI 모니터로 창을 끌어 커스텀 존에 드롭하는 시나리오가 v1.0 혼합 DPI 2단계 배치의 핵심 경로.
+   - `EnableDragSnap == true`인 지정 영역만 표시(기본 분할 미표시; v1.2에서 분할 포함 레이아웃 선택권 확장).
+   - **대상 모니터는 마우스 커서가 위치한 모니터(`MonitorFromPoint`)**이며, 다른 DPI 모니터로 창을 끌어 지정 영역에 드롭하는 시나리오가 v1.0 혼합 DPI 2단계 배치의 핵심 경로.
 2. **리사이즈 구분, Esc 취소 및 `Shift` 해제 규칙:**
    - 저수준 훅 없이 표준 `SetWinEventHook(MOVESIZESTART/END)` + 드래그 중 폴링(`16ms`) 사용.
    - **리사이즈 vs 이동 구분:** `MOVESIZESTART` 시점의 마우스 왼쪽 버튼(`VK_LBUTTON`) 눌림 확인(키보드 `Alt+Space` 이동/리사이즈 제외) + 초기 `WM_NCHITTEST` 판별 + 드래그 중 **시간 제한 없는 연속 고정 변 리사이즈 패턴(대변 한쪽이 고정된 채 반대쪽 변만 연속 2틱 이상 변하는 패턴)** 감지로 `Top-Left` 모서리를 포함한 모든 리사이즈만 정확히 제외. **지연된 Aero Snap 복원 드래그, 최대화 창 끌어내기, 혼합 DPI 경계 이동 시의 1회성 크기 변화는 정상 이동으로 유지.**
@@ -127,17 +137,24 @@ Windows 11에는 기본 창 분할(`Win + 방향키` 1/2·1/4 분할, `Win + Z` 
 
 ---
 
-### FR-05. 트레이 상주, 권한 관리, 자동 실행 및 단일 인스턴스 (#2)
-1. **트레이 상주 & 지연 생성:** 닫기(`X`) 시 `MainWindow`를 닫아 해제하고 필요 시 지연 생성. 관리자 실행 중 `explorer.exe` 재시작 시에도 트레이 아이콘 자동 복구.
-2. **권한 정책 (동일 계정 Split-Token 환경 공식 지원):**
+### FR-05. 초기 실행, 트레이 상주, 권한 관리, 자동 실행 및 단일 인스턴스 (#2)
+1. **초기 실행 및 UI 구성 (v1.0 MVP):**
+   - **최초 실행 및 사용자가 직접 실행 시 메인 설정 창(`MainWindow`)을 즉시 표시**하며, Windows 자동 시작(`--minimized` 인수) 시에만 트레이로 조용히 시작.
+   - Windows 11 라이트 단일 스타일 적용(시스템 테마 자동 연동·다크 모드는 v1.1).
+   - 좌측 컴팩트 사이드바: `기본 분할`·`지정 영역`·`일반 설정`(톱니바퀴 아이콘) 모두 **숫자 배지 미표시**, 좌하단 상태 카드에 `권한 설정 ?`(**`일반 모드` / `관리자 모드`** + 마우스 오버 시 차이 설명, 유휴 메모리 미표시) 및 **`스냅 기능` 토글 스위치** 배치.
+   - `일반 설정` 화면은 v1.0에서 **스냅 기능(베타) + 권한 설정/자동 시작** 2개 카드로 간결하게 유지.
+2. **트레이 상주 & 팝업 메뉴:**
+   - 창 닫기(`X`) 시 `MainWindow`를 닫아 해제하고 트레이에서 계속 실행(필요 시 지연 생성). 관리자 실행 중 `explorer.exe` 재시작 시에도 트레이 아이콘 자동 복구.
+   - 트레이 팝업 메뉴는 **`설정 열기`**, **`스냅 기능` (토글 스위치)**, **`Keytile 종료`**로 간결하게 구성(`관리자 모드로 재시작`은 `일반 설정 > 권한 설정`에만 배치).
+3. **권한 정책 (동일 계정 Split-Token 환경 공식 지원):**
    - 기본 실행은 **일반 사용자 권한**.
-   - 포터블 포함 모든 경로에서 **수동 "관리자 권한으로 재시작"** 지원(UAC 취소 시 기존 앱 유지).
+   - 포터블 포함 모든 경로에서 `일반 설정`의 **수동 "관리자 권한으로 재시작"** 지원(UAC 취소 시 기존 앱 유지).
    - *타 계정 관리자 자격 증명(Over-the-shoulder UAC)은 SID/`%AppData%` 분리로 v1.0 비지원.*
-3. **자동 실행 정책 (포터블 vs 보호 경로 일관화):**
-   - **일반 권한 자동 실행 (`CurrentUserRegistry`):** `HKCU\...\Run` 등록 — v1.0 포터블 기본 지원(P0).
+4. **자동 실행 정책 (포터블 vs 보호 경로 일관화):**
+   - **일반 권한 자동 실행 (`CurrentUserRegistry`):** `HKCU\...\Run` 등록(`--minimized`) — v1.0 포터블 기본 지원(P0).
    - **관리자 권한 자동 실행 (`AdminTaskScheduler`, `RunLevel = HighestAvailable`):** 권한 상승 취약점 차단을 위해 **`Program Files` 등 일반 사용자 쓰기 불가 보호 경로에 배치된 경우에만 활성화**(사용자가 보호 경로에 수동 배치하거나 v1.1 인스톨러 설치 시 사용 가능). 비보호 경로에서는 비활성화 및 사유 안내.
    - 모드 전환/해제 시 이전 방식 등록을 반드시 선행 정리하며, CLI `--cleanup-all-startup`으로 전체 정리 지원.
-4. **단일 인스턴스 IPC:** `Mutex`와 `EventWaitHandle` **모두에 현재 사용자 SID ACL** 적용(관리자 선행 ↔ 일반 후행 양방향 지원).
+5. **단일 인스턴스 IPC:** `Mutex`와 `EventWaitHandle` **모두에 현재 사용자 SID ACL** 적용(관리자 선행 ↔ 일반 후행 양방향 지원).
 
 ---
 
@@ -157,23 +174,23 @@ Windows 11에는 기본 창 분할(`Win + 방향키` 1/2·1/4 분할, `Win + Z` 
   "general": {
     "enableShiftDragSnapBeta": true,
     "startupMode": "None",
-    "startMinimizedToTray": true,
+    "hasDismissedQuickStart": false,
     "suppressPowerToysWarning": false
   },
   "splitHotkeys": {
-    "HalfLeft": { "modifiers": ["Control", "Alt"], "virtualKey": 72, "keyName": "H" },
-    "HalfRight": null,
-    "HalfTop": null,
-    "HalfBottom": null,
-    "ThirdLeft": null,
-    "ThirdCenter": null,
-    "ThirdRight": null,
-    "TwoThirdsLeft": null,
-    "TwoThirdsRight": null,
-    "QuarterTopLeft": null,
-    "QuarterTopRight": null,
-    "QuarterBottomLeft": null,
-    "QuarterBottomRight": null
+    "HalfLeft": { "modifiers": ["Alt", "Shift"], "virtualKey": 37, "keyName": "Left" },
+    "HalfRight": { "modifiers": ["Alt", "Shift"], "virtualKey": 39, "keyName": "Right" },
+    "HalfTop": { "modifiers": ["Alt", "Shift"], "virtualKey": 38, "keyName": "Up" },
+    "HalfBottom": { "modifiers": ["Alt", "Shift"], "virtualKey": 40, "keyName": "Down" },
+    "ThirdLeft": { "modifiers": ["Control", "Alt"], "virtualKey": 37, "keyName": "Left" },
+    "ThirdCenter": { "modifiers": ["Control", "Alt"], "virtualKey": 40, "keyName": "Down" },
+    "ThirdRight": { "modifiers": ["Control", "Alt"], "virtualKey": 39, "keyName": "Right" },
+    "TwoThirdsLeft": { "modifiers": ["Control", "Alt"], "virtualKey": 65, "keyName": "A" },
+    "TwoThirdsRight": { "modifiers": ["Control", "Alt"], "virtualKey": 83, "keyName": "S" },
+    "QuarterTopLeft": { "modifiers": ["Control", "Alt"], "virtualKey": 85, "keyName": "U" },
+    "QuarterTopRight": { "modifiers": ["Control", "Alt"], "virtualKey": 73, "keyName": "I" },
+    "QuarterBottomLeft": { "modifiers": ["Control", "Alt"], "virtualKey": 74, "keyName": "J" },
+    "QuarterBottomRight": { "modifiers": ["Control", "Alt"], "virtualKey": 75, "keyName": "K" }
   },
   "customZones": [
     {
@@ -192,7 +209,7 @@ Windows 11에는 기본 창 분할(`Win + 방향키` 1/2·1/4 분할, `Win + Z` 
   ]
 }
 ```
-> *`HotkeyBinding`은 Win32 `virtualKey`(정수 VK 코드)를 등록 단일 진실 원천으로, `keyName`을 표시 보조용으로 저장합니다. 최초 생성 시 모든 단축키는 `null`(미할당)이며 위 `HalfLeft`는 직렬화 포맷 예시입니다.*
+> *`HotkeyBinding`은 Win32 `virtualKey`(정수 VK 코드)를 등록 단일 진실 원천으로, `keyName`을 표시 보조용으로 저장합니다. 최초 실행 시 위 13종 기본 단축키가 자동 적용되며, `기본값 복원` 및 `전체 비우기`로 언제든 변경할 수 있습니다.*
 
 ---
 
@@ -234,10 +251,13 @@ Windows 11에는 기본 창 분할(`Win + 방향키` 1/2·1/4 분할, `Win + Z` 
 ## 8. 차기 버전 로드맵 (v1.1 & v1.2)
 
 ### 8.1 v1.1 — 비주얼 편집, 인스톨러, 편의성 및 드래그 고도화
-1. **B안: 전체화면 반투명 비주얼 존 에디터** (드래그 생성/이동/8방향 리사이즈, A안 양방향 동기화).
-2. **전용 인스톨러 (`Program Files\Keytile`) 및 코드 서명(Azure Trusted Signing 검토):** 제거 시 `--cleanup-all-startup` 자동 실행, `AdminTaskScheduler` 기본 사용 환경 제공.
-3. **드래그 스냅 고도화 (PoC·서명 전제):** Chrome 탭 분리·커스텀 타이틀바 2차 감지(전용 스레드 훅 + 타임아웃 감시), `Shift` 탭 토글 모드, 가장 가까운 존 스냅, `Shift+Ctrl` 인접 존 병합 스냅.
-4. **현재 활성 창 크기 원클릭 캡처**, **유틸 단축키(최대화/중앙/Undo/사이클)**, **이전·다음 모니터 이동 단축키**, **창 간격(Gap)/제외 앱 목록/설정 Export·Import/경량 OSD 토스트**.
+1. **미리보기 내 드래그·8방향 크기 조절 + 실시간 화면 스포트라이트 미리보기:**
+   - `지정 영역 설정`의 `화면 미리보기` 안에서 이미 저장된 지정 영역을 마우스로 드래그해 이동하거나 8방향 모서리/변 핸들로 크기 조절 가능.
+   - 조작하는 동안 **실제 대상 모니터 화면을 반투명하게 어둡게 처리하고 설정될 영역 사각형만 밝게(컷아웃 스포트라이트 + 파란 테두리) 실시간 표시**하며, `MainWindow`는 오버레이 위에 밝게 유지(`hWndInsertAfter = mainWindowHwnd`). 마우스를 놓으면 오버레이 즉시 숨김 및 `1×1` 복귀.
+2. **B안: 전체화면 반투명 비주얼 영역 에디터** (실제 화면에서 빈 공간 드래그로 새 지정 영역 생성·이동·8방향 크기 조절, A안 수치와 양방향 동기화).
+3. **전용 인스톨러 (`Program Files\Keytile`) 및 코드 서명(Azure Trusted Signing 검토):** 제거 시 `--cleanup-all-startup` 자동 실행, `AdminTaskScheduler` 기본 사용 환경 제공.
+4. **스냅 기능 고도화 (PoC·서명 전제):** Chrome 탭 분리·커스텀 타이틀바 2차 감지(전용 스레드 훅 + 타임아웃 감시), `Shift` 탭 토글 모드, 가장 가까운 영역 스냅, `Shift+Ctrl` 인접 영역 병합 스냅.
+5. **UI·편의성 확장:** **단축키 모음 복수 프로필(`설정 1` / `빈 단축키` / `+ 추가` 및 트레이 빠른 전환)**, **설정 내보내기/가져오기 UI**, **Windows 시스템 테마 자동 연동(라이트/다크)**, 현재 활성 창 크기 원클릭 캡처, 유틸 단축키(최대화/중앙/Undo/사이클), 이전·다음 모니터 이동 단축키, 창 간격(Gap)/제외 앱 목록/경량 OSD 토스트.
 
 ### 8.2 v1.2 — 레이아웃 시스템 & `Shift + 드래그` 분할 스냅 선택권 확장
 1. **복수 레이아웃(Layout) 세트 관리** (2/3/4분할 기본 템플릿 + 커스텀 레이아웃).

@@ -2,9 +2,9 @@
 
 | 항목 | 내용 |
 | :--- | :--- |
-| **문서 개정** | Rev 3.1 (최종 자체 기술 리뷰 반영) |
+| **문서 개정** | Rev 3.3 (UI 명칭 '지정 영역'·'스냅 기능' 통일 및 v1.1 스포트라이트 설계 반영) |
 | **최종 수정일** | 2026-12-21 |
-| **기준 문서** | [PRD.md](PRD.md) (Rev 3.1 — 100% 동기화) |
+| **기준 문서** | [PRD.md](PRD.md) (Rev 3.3), [UI_SPEC.md](UI_SPEC.md) (Rev 1.0) |
 | **지원 정책 (QA 범위)** | **Windows 11 x64** (현재 Microsoft 공식 지원 버전 — 기준 시점 25H2 이상에서 공식 QA 검증). 이전 Windows 11 빌드, Windows 10, ARM64는 Best-Effort(미보증). |
 | **런타임 / 프레임워크** | .NET 10 (`net10.0-windows`, WPF, C# 13/14, `<Nullable>enable</Nullable>`) |
 | **배포 모델 (v1.0)** | 포터블 ZIP — 기본 **Framework-Dependent x64** (.NET 10 Desktop Runtime 필요) + 선택 **Self-Contained x64** (WPF 미트리밍 용량 명시). *(전용 인스톨러는 v1.1)* |
@@ -12,15 +12,15 @@
 
 ---
 
-## 1. 요구사항 추적성 (PRD Rev 3.1 → TRD Rev 3.1)
+## 1. 요구사항 추적성 (PRD Rev 3.3 → TRD Rev 3.3)
 
 | PRD 항목 | 확정 설계 요약 | TRD 구현 모듈 |
 | :--- | :--- | :--- |
-| FR-01 (13종 분할, `Win` 금지, 2+ 보조키) | 대상 창=`GetForegroundWindow` 루트, 대상 모니터=`MonitorFromWindow`, 일반키 보조키 2+ / F1~F12 1+, 13종 예약 차단, `virtualKey` 직렬화 | `HotkeyService`, `HotkeyValidator`, `HotkeyRecorderControl` |
-| FR-02 (A안 커스텀 존) | `AwayFromZero` 양 끝 경계 환산(DIP 0px 틈 + 소형 모니터 클램핑), 전체 존 윤곽선 미리보기, `Order` 실질 반영 | `LayoutMath`, `MainWindow` |
-| FR-03 (`Shift+드래그` 베타) | 대상 모니터=`MonitorFromPoint`(혼합 DPI 2단계 진입 경로), `VK_LBUTTON` 검증 + 시간 제한 없는 연속 고정 변 리사이즈 판별, Esc 취소, `≤ 50ms` 래치, `1×1` 유휴 사전 워밍 오버레이 | `DragSnapService`, `DragSnapStateMachine`, `SnapOverlayManager` |
+| FR-01 (13종 분할, `Win` 금지, 2+ 보조키) | 확정 기본 단축키 13종(`Alt+Shift+방향키`, `Ctrl+Alt+←/↓/→`, `A/S`, `U/I/J/K`) + 첫 실행 10초 체험 배너, 대상 창=`GetForegroundWindow` 루트, 대상 모니터=`MonitorFromWindow`, `virtualKey` 직렬화 | `HotkeyService`, `HotkeyValidator`, `HotkeyRecorderControl` |
+| FR-02 (A안 지정 영역 설정) | UI 명칭 `지정 영역`(코드 모델 `CustomZone`), `AwayFromZero` 양 끝 경계 환산(DIP 0px 틈 + 소형 모니터 클램핑), 상단 1줄(`지정 영역 설정 ?` + `+ 영역 추가`), 좌(대형 미리보기+세부 설정)/우(1열 드래그 순서 변경+`Delete` 삭제), 하단 `[복제] [삭제]` | `LayoutMath`, `MainWindow` |
+| FR-03 (스냅 기능 베타) | 대상 모니터=`MonitorFromPoint`(혼합 DPI 2단계 진입 경로), `VK_LBUTTON` 검증 + 시간 제한 없는 연속 고정 변 리사이즈 판별, Esc 취소, `≤ 50ms` 래치, `1×1` 유휴 사전 워밍 오버레이 *(v1.1 실시간 스포트라이트 컷아웃 모드로 확장 예정)* | `DragSnapService`, `DragSnapStateMachine`, `SnapOverlayManager` |
 | FR-04 (PowerToys 감지) | 시작·토글 ON 1회 검사, `shiftDrag=true` 경고 팝업, `shiftDrag=false`는 PoC-2 실측 후 배너/경고 확정 | `PowerToysDetector` |
-| FR-05 (트레이/권한/자동실행/IPC) | `TaskbarCreated` UIPI 허용, WPF Deactivated 팝업 트레이 메뉴, 양방향 User-SID ACL Mutex+Event, 동일 계정 Split-Token 한정, 보호 경로 + Task Scheduler COM API 등록, `--cleanup-all-startup` CLI 라우터 | `TrayIconService`, `SingleInstanceService`, `StartupService` |
+| FR-05 (초기 실행/트레이/권한/자동실행/IPC) | 최초/수동 실행 시 `MainWindow` 즉시 표시(`--minimized`만 트레이 시작), 사이드바 숫자 배지 제거·좌하단 `일반/관리자 모드` + `스냅 기능` 토글, `TaskbarCreated` UIPI 허용, WPF Deactivated 팝업 트레이 메뉴(`설정 열기`·`스냅 기능 토글`·`종료`), 양방향 User-SID ACL Mutex+Event, 보호 경로 + Task Scheduler COM API 등록, `--cleanup-all-startup` CLI 라우터 | `TrayIconService`, `SingleInstanceService`, `StartupService` |
 | NFR-01~03 (배치/Hung/무결성) | `_inFlightByHwnd` 비누적 격리 + `PlacementEpoch` 취소 가능 `+120ms` `> 1px` 재검증, `SetWindowPlacement`(`WS_EX_TOOLWINDOW` 분기)+`SetWindowPos`, `.bak.latest` + 10분/세션 장기 스냅샷 3세대 | `PlacementDispatcher`, `WindowPlacementPlanner`, `WindowManagerService`, `ConfigService` |
 
 ---
@@ -71,11 +71,12 @@ flowchart TD
 ### 3.1 메시지 창, 트레이 아이콘 및 메모리 상한 (`MessageWindow`, `TrayIconService`)
 1. **Top-Level Hidden Window + `TaskbarCreated` UIPI 허용:**
    - `HwndSource`(`WS_POPUP`, `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`) 생성 직후 `ChangeWindowMessageFilterEx(msgHwnd, wmTaskbarCreated, MSGFLT_ALLOW, 0)` 호출로 관리자 실행 시에도 `explorer.exe` 재시작 트레이 복구 보장.
-2. **트레이 메뉴 & 메모리 상한 (Hard Ceiling):**
-   - 숨겨진 `0×0` `HwndSource`에 WPF `ContextMenu`를 붙이면 바깥 클릭 시 메뉴가 안 닫히는 WPF 고질 버그가 있으므로, **`Shell_NotifyIconW` + 초경량 WPF 팝업 `Window`(`WindowStyle=None, Topmost=True, ShowInTaskbar=False`, `Deactivated` 이벤트 시 즉시 `Close()`)**를 기본 채택한다(비공개 Win32 다크모드 API 배제).
-   - **유휴 메모리 상한 (설정 창 닫힘):** Working Set **`≤ 80MB`**, Private Working Set **`≤ 55MB`**.
+2. **초기 실행, 트레이 팝업 메뉴 & 메모리 상한 (Hard Ceiling):**
+   - **초기 창 표시 규칙:** `--minimized` 인수(Windows 자동 시작)가 없는 최초/수동 실행 시에는 `MainWindow`를 즉시 표시한다. 창 닫기(`X`) 시 `Close()` + 참조 해제로 리소스를 반환하고 트레이에 상주한다.
+   - 숨겨진 `0×0` `HwndSource`에 WPF `ContextMenu`를 붙이면 바깥 클릭 시 메뉴가 안 닫히는 WPF 고질 버그가 있으므로, **`Shell_NotifyIconW` + 초경량 WPF 팝업 `Window`(`WindowStyle=None, Topmost=True, ShowInTaskbar=False`, `Deactivated` 이벤트 시 즉시 `Close()`)**를 기본 채택한다. 메뉴 항목은 **`설정 열기`**, **`스냅 기능` 토글 스위치**, **`Keytile 종료`** 3가지로 단순화한다(`관리자 모드로 재시작` 제외).
+   - **유휴 메모리 상한 (설정 창 닫힘, Windows 11 라이트 단일 테마):** Working Set **`≤ 80MB`**, Private Working Set **`≤ 55MB`**.
    - **PoC-0 판정 기준:**
-     - `Shell_NotifyIconW + WPF Deactivated 팝업 Window` vs `UseWindowsForms NotifyIcon` 실측 비교에서 바깥 클릭 닫힘·Win11 테마·메모리 차이(`≤ 8MB`)를 기준으로 확정.
+     - `Shell_NotifyIconW + WPF Deactivated 팝업 Window` vs `UseWindowsForms NotifyIcon` 실측 비교에서 바깥 클릭 닫힘·토글 스위치 표현·메모리 차이(`≤ 8MB`)를 기준으로 확정.
      - WPF 유휴 Private Working Set이 `55MB` 초과(또는 Working Set `80MB` 초과) 시 스택/프로세스 분리(경량 트레이 호스트 + 설정 창 분리) 재검토 트리거.
 
 ---
@@ -185,6 +186,7 @@ flowchart TD
 #### 3) `1×1` 유휴 사전 워밍 모니터별 오버레이 (`SnapOverlayManager`)
 - 4K 다중 모니터에서 `AllowsTransparency="True"` 전체화면 백버퍼(~33MB/모니터)가 유휴 메모리를 점유하지 않도록, 유휴 사전 워밍(`ApplicationIdle`) 시 각 `HMonitor` 전용 `SnapOverlayWindow`를 **`1×1` 픽셀 크기(백버퍼 4바이트, 비표시)**로 `Hwnd`와 WPF 렌더 파이프라인만 초기화한다.
 - `Shift` 활성화 시 `SetWindowPos`로 해당 모니터 `WorkArea`로 확장 + `OnRender` + `ShowWindow(SW_SHOWNOACTIVATE)`로 `≤ 50ms` 표시를 달성하고, **`Hide()` 시 즉시 `1×1`로 축소**해 유휴 백버퍼 메모리를 반환한다.
+- *(v1.1 확장 대비)* `SnapOverlayWindow`의 렌더 모드를 `ZonesOverlay`(v1.0 스냅용)와 `SpotlightCutout`(v1.1 미리보기 드래그 시 `CombinedGeometry.Exclude`로 선택 영역만 밝게 뚫고 `SetWindowPos(..., mainWindowHwnd, ...)`로 `MainWindow` 바로 아래 레이어에 표시)로 분리할 수 있게 설계한다.
 
 ---
 
@@ -258,6 +260,6 @@ flowchart TD
 1. **Step 1 — Phase 0 PoC (PoC-0 ~ PoC-3):** 솔루션 최소 하네스 구성 및 4대 PoC 실측 검증 → 결과 보고 후 Go/No-Go 확정.
 2. **Step 2 — 순수 코어 & 단위 테스트:** `Models`, `LayoutMath`, `DragSnapStateMachine`, `WindowPlacementPlanner`, `HotkeyValidator`, `ConfigService`, `PowerToysDetector` + xUnit 100% 통과.
 3. **Step 3 — Win32 시스템 서비스 계층:** `MonitorService`, `WindowFilterService`, `WindowManagerService`, `PlacementDispatcher`, `MessageWindow`, `HotkeyService`, `SingleInstanceService`, `StartupService`, `TrayIconService`.
-4. **Step 4 — WPF 설정 UI (지연 생성) & A안 커스텀 존 편집:** 기본 분할 탭(안전 보조키/IME 녹화/추천 세트), 커스텀 존 A안(`Order` 포함), 일반 설정(보호 경로 안내), 복구/PowerToys 다이얼로그.
+4. **Step 4 — WPF 설정 UI (Windows 11 라이트, 지연 생성) & A안 지정 영역 설정:** 기본 분할 탭(확정 13종 기본값·10초 체험 배너·IME 녹화·기본값 복원/전체 비우기), 지정 영역 설정(상단 1줄 `지정 영역 설정 ?`+`+ 영역 추가`, 좌측 대형 미리보기+세부 설정, 우측 1열 드래그 순서 변경+`Delete` 삭제, 하단 `[복제] [삭제]`), 일반 설정(2개 카드), 좌하단 `일반/관리자 모드` 툴팁 + `스냅 기능` 토글, 트레이 팝업(`스냅 기능` 토글), 복구/PowerToys 다이얼로그.
 5. **Step 5 — [v1.0 베타] `Shift + 드래그` & 사전 워밍 모니터별 오버레이 (`SnapOverlayManager`).**
 6. **Step 6 — 빌드, 전체 단위 테스트, 수동 통합 매트릭스 및 메모리 실측 최종 검증.**

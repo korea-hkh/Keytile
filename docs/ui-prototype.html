@@ -1,0 +1,1256 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Keytile v1.0 MVP — UI 프로토타입</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .kt-win11-light {
+      --kt-primary: #0066cc;
+      --kt-primary-focus: #0071e3;
+      --kt-primary-tint: rgba(0, 102, 204, 0.08);
+      --kt-primary-tint-strong: rgba(0, 102, 204, 0.16);
+      --kt-canvas: #ffffff;
+      --kt-parchment: #f5f5f7;
+      --kt-pearl: #fafafc;
+      --kt-ink: #1d1d1f;
+      --kt-ink-80: #333333;
+      --kt-ink-48: #6e6e73;
+      --kt-hairline: #e0e0e0;
+      --kt-divider-soft: #efefef;
+      --kt-chip-bg: #f0f0f2;
+      --kt-nav-bg: rgba(245, 245, 247, 0.90);
+      --kt-danger: #c9342b;
+      --kt-danger-bg: rgba(201, 52, 43, 0.08);
+      --kt-warn: #9a6700;
+      --kt-warn-bg: rgba(154, 103, 0, 0.09);
+      --kt-ok: #1b7f46;
+      --kt-desktop-bg: #e8e8ed;
+      --kt-tooltip-bg: #1d1d1f;
+      --kt-tooltip-fg: #ffffff;
+      --kt-window-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+    }
+
+    body {
+      font-family: "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      margin: 0;
+      padding: 0;
+    }
+
+    .kt-display { letter-spacing: -0.02em; }
+
+    .kt-btn-press {
+      transition: transform 110ms ease, background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+    .kt-btn-press:active { transform: scale(0.96); }
+
+    .kt-frosted {
+      backdrop-filter: saturate(180%) blur(20px);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+    }
+
+    .kt-switch {
+      position: relative;
+      width: 40px;
+      height: 22px;
+      border-radius: 9999px;
+      background-color: #c8c8cd;
+      transition: background-color 160ms ease;
+      cursor: pointer;
+      flex-shrink: 0;
+      border: none;
+      padding: 0;
+    }
+    .kt-switch[aria-checked="true"] { background-color: var(--kt-primary); }
+    .kt-switch-thumb {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      background-color: #ffffff;
+      transition: transform 160ms ease;
+    }
+    .kt-switch[aria-checked="true"] .kt-switch-thumb { transform: translateX(18px); }
+
+    .kt-tabular { font-variant-numeric: tabular-nums; }
+
+    .kt-input {
+      background-color: var(--kt-canvas);
+      color: var(--kt-ink);
+      border: 1px solid var(--kt-hairline);
+      border-radius: 7px;
+      padding: 5px 8px;
+      font-size: 12px;
+      line-height: 1.3;
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .kt-input:focus {
+      outline: 2px solid var(--kt-primary-focus);
+      outline-offset: -1px;
+      border-color: var(--kt-primary-focus);
+    }
+    /* Hide browser number spinners so 4-digit numbers never clip */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+
+    .kt-window-frame { box-shadow: var(--kt-window-shadow); }
+
+    .kt-tip-wrap { position: relative; display: inline-flex; align-items: center; }
+    .kt-tip-popover {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform: translateY(4px);
+      transition: opacity 140ms ease, transform 140ms ease, visibility 140ms ease;
+      position: absolute;
+      z-index: 50;
+      background-color: var(--kt-tooltip-bg);
+      color: var(--kt-tooltip-fg);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      font-weight: 400;
+      line-height: 1.5;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    }
+    .kt-tip-wrap:hover .kt-tip-popover,
+    .kt-tip-wrap:focus-within .kt-tip-popover {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0);
+    }
+
+    .kt-kbd {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 12px;
+      font-weight: 600;
+      background-color: #ffffff;
+      border: 1px solid #d0d0d5;
+      color: #1d1d1f;
+    }
+
+    .zone-card-dragging { opacity: 0.45; }
+    .zone-card-drop-above { box-shadow: inset 0 2.5px 0 0 #0066cc; }
+    .zone-card-drop-below { box-shadow: inset 0 -2.5px 0 0 #0066cc; }
+  </style>
+</head>
+<body class="antialiased">
+  <div class="kt-win11-light min-h-screen" style="background-color: var(--kt-parchment); color: var(--kt-ink);">
+
+    <!-- Prototype Top Bar -->
+    <header class="sticky top-0 z-30">
+      <div class="w-full px-4 sm:px-6 h-10 flex items-center justify-between text-xs" style="background-color: #1c1c1e; color: #ffffff;">
+        <div class="flex items-center gap-2 min-w-0">
+          <svg width="15" height="15" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+            <rect x="1.5" y="1.5" width="6.5" height="15" rx="1.8" fill="#ffffff"/>
+            <rect x="10" y="1.5" width="6.5" height="6.5" rx="1.8" fill="#2997ff"/>
+            <rect x="10" y="10" width="6.5" height="6.5" rx="1.8" fill="#ffffff" fill-opacity="0.55"/>
+          </svg>
+          <span class="font-semibold truncate">Keytile v1.0 MVP — UI 프로토타입</span>
+          <span class="hidden sm:inline text-xs" style="color: #b5b5ba;">· v1.0 MVP 최종 UI 확인</span>
+        </div>
+      </div>
+
+      <div class="kt-frosted w-full px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 border-b" style="background-color: var(--kt-nav-bg); border-color: var(--kt-hairline);">
+        <nav class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap py-0.5" aria-label="UI 화면 전환">
+          <button data-surface="settings" class="surface-tab kt-btn-press px-3 py-1.5 rounded-[8px] text-xs font-semibold cursor-pointer">
+            1. 메인 설정 창
+          </button>
+          <button data-surface="overlay" class="surface-tab kt-btn-press px-3 py-1.5 rounded-[8px] text-xs font-semibold cursor-pointer">
+            2. 스냅 기능 체험
+          </button>
+          <button data-surface="tray" class="surface-tab kt-btn-press px-3 py-1.5 rounded-[8px] text-xs font-semibold cursor-pointer">
+            3. 트레이 팝업 메뉴
+          </button>
+        </nav>
+        <div class="flex items-center gap-2">
+          <button id="openPowerToysBtn" type="button" class="kt-btn-press px-2.5 py-1.5 rounded-[8px] text-xs cursor-pointer border" style="background-color: var(--kt-canvas); color: var(--kt-ink-80); border-color: var(--kt-hairline);">
+            PowerToys 팝업
+          </button>
+          <button id="openRecoveryBtn" type="button" class="kt-btn-press px-2.5 py-1.5 rounded-[8px] text-xs cursor-pointer border" style="background-color: var(--kt-canvas); color: var(--kt-ink-80); border-color: var(--kt-hairline);">
+            설정 복구 팝업
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="max-w-[940px] mx-auto px-3 sm:px-5 py-5">
+
+      <!-- ================================================================= -->
+      <!-- SURFACE 1: COMPACT MAIN SETTINGS WINDOW                           -->
+      <!-- ================================================================= -->
+      <section id="surface-settings" class="surface-panel">
+        <div class="kt-window-frame rounded-[12px] overflow-hidden border" style="background-color: var(--kt-parchment); border-color: var(--kt-hairline);">
+          <!-- Windows 11 Title Bar -->
+          <div class="h-10 px-3.5 flex items-center justify-between border-b select-none" style="background-color: var(--kt-parchment); border-color: var(--kt-hairline);">
+            <div class="flex items-center gap-2">
+              <svg width="15" height="15" viewBox="0 0 18 18" fill="none">
+                <rect x="1.5" y="1.5" width="6.5" height="15" rx="1.8" fill="currentColor"/>
+                <rect x="10" y="1.5" width="6.5" height="6.5" rx="1.8" style="fill: var(--kt-primary);"/>
+                <rect x="10" y="10" width="6.5" height="6.5" rx="1.8" fill="currentColor" fill-opacity="0.35"/>
+              </svg>
+              <span class="text-sm font-semibold">Keytile</span>
+              <span class="text-xs px-1.5 py-0.5 rounded-[5px]" style="background-color: var(--kt-chip-bg); color: var(--kt-ink-48);">v1.0</span>
+            </div>
+            <div class="flex items-center gap-3 text-xs" style="color: var(--kt-ink-48);">
+              <span id="titlebarSaveStatus" class="hidden sm:inline">자동 저장됨</span>
+              <div class="flex items-center gap-0.5">
+                <span class="w-7 h-6 rounded-[5px] flex items-center justify-center" title="최소화">─</span>
+                <span class="w-7 h-6 rounded-[5px] flex items-center justify-center" title="최대화">□</span>
+                <span class="w-7 h-6 rounded-[5px] flex items-center justify-center" title="닫기 (트레이 실행)">✕</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-col md:flex-row min-h-[530px]">
+            <!-- Compact Sidebar (190px so '일반 모드' / '관리자 모드' fits on 1 clean line) -->
+            <aside class="w-full md:w-[190px] shrink-0 p-2.5 flex flex-col justify-between border-b md:border-b-0 md:border-r" style="background-color: var(--kt-parchment); border-color: var(--kt-hairline);">
+              <div class="space-y-1">
+                <div class="px-2.5 pt-1 pb-1.5 text-xs font-semibold" style="color: var(--kt-ink-48);">메뉴</div>
+                <div class="flex md:flex-col gap-1 overflow-x-auto">
+                  <button data-tab="splits" class="nav-tab kt-btn-press w-auto md:w-full flex items-center gap-2 px-2.5 py-2 rounded-[8px] text-xs sm:text-sm text-left cursor-pointer whitespace-nowrap">
+                    <svg width="15" height="15" viewBox="0 0 18 18" fill="none" class="shrink-0"><rect x="1.5" y="2.5" width="15" height="13" rx="2" stroke="currentColor" stroke-width="1.5"/><line x1="9" y1="2.5" x2="9" y2="15.5" stroke="currentColor" stroke-width="1.5"/></svg>
+                    <span>기본 분할</span>
+                  </button>
+
+                  <button data-tab="custom" class="nav-tab kt-btn-press w-auto md:w-full flex items-center gap-2 px-2.5 py-2 rounded-[8px] text-xs sm:text-sm text-left cursor-pointer whitespace-nowrap">
+                    <svg width="15" height="15" viewBox="0 0 18 18" fill="none" class="shrink-0"><rect x="1.5" y="2.5" width="15" height="13" rx="2" stroke="currentColor" stroke-width="1.5"/><rect x="4.5" y="5" width="9" height="8" rx="1" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 1.5"/></svg>
+                    <span>지정 영역</span>
+                  </button>
+
+                  <button data-tab="general" class="nav-tab kt-btn-press w-auto md:w-full flex items-center gap-2 px-2.5 py-2 rounded-[8px] text-xs sm:text-sm text-left cursor-pointer whitespace-nowrap">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true">
+                      <circle cx="12" cy="12" r="3.2"/>
+                      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                    </svg>
+                    <span>일반 설정</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Bottom-Left Status Card: '일반 모드' / '관리자 모드' -->
+              <div class="hidden md:block mt-5 p-2.5 rounded-[9px] border space-y-2 text-xs" style="background-color: var(--kt-canvas); border-color: var(--kt-hairline);">
+                <div class="kt-tip-wrap w-full">
+                  <button id="sidebarPrivRow" type="button" class="w-full flex items-center justify-between gap-1 text-left cursor-pointer">
+                    <span class="flex items-center gap-1 whitespace-nowrap" style="color: var(--kt-ink-48);">
+                      <span>권한 설정</span>
+                      <span class="w-4 h-4 rounded-full inline-flex items-center justify-center border text-xs leading-none" style="border-color: var(--kt-hairline);">?</span>
+                    </span>
+                    <span id="sidebarPrivBadge" class="font-semibold px-1.5 py-0.5 rounded-[5px] whitespace-nowrap" style="background-color: var(--kt-chip-bg); color: var(--kt-ink);">일반 모드</span>
+                  </button>
+                  <div class="kt-tip-popover bottom-full left-0 mb-2 w-[260px]">
+                    <div class="font-semibold mb-1.5">일반 모드 vs 관리자 모드 차이</div>
+                    <div class="space-y-1.5" style="color: #e5e5e7;">
+                      <p><strong style="color: #ffffff;">• 일반 모드 (기본):</strong> 브라우저·탐색기·문서 등 대부분의 창을 안전하게 배치합니다.</p>
+                      <p><strong style="color: #2997ff;">• 관리자 모드:</strong> 작업 관리자·관리자 터미널 등 관리자 권한 창까지 제어할 때 사용합니다.</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="pt-1.5 border-t flex items-center justify-between gap-1" style="border-color: var(--kt-divider-soft);">
+                  <span class="whitespace-nowrap" style="color: var(--kt-ink-48);">스냅 기능</span>
+                  <button id="sidebarDragSwitch" type="button" role="switch" aria-checked="true" class="kt-switch" aria-label="스냅 기능 켜기/끄기">
+                    <span class="kt-switch-thumb"></span>
+                  </button>
+                </div>
+              </div>
+            </aside>
+
+            <!-- Main Content Area -->
+            <div class="flex-1 p-4 sm:p-5 min-w-0 overflow-x-hidden flex flex-col" style="background-color: var(--kt-canvas);">
+
+              <!-- --------------------------------------------------------- -->
+              <!-- TAB 1: SPLIT PRESETS (13종)                                -->
+              <!-- --------------------------------------------------------- -->
+              <div id="tab-splits" class="tab-content hidden space-y-4">
+                <div class="space-y-2.5">
+                  <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5">
+                    <div>
+                      <h1 class="kt-display text-2xl font-semibold leading-tight">기본 분할 단축키</h1>
+                      <p class="mt-1.5 text-xs leading-relaxed" style="color: var(--kt-ink-48);">
+                        현재 열려 있는 창을 키보드 단축키 한 번으로 1/2, 1/3, 4분할 위치에 즉시 배치합니다.<br/>
+                        Windows 키는 시스템 충돌 방지를 위해 제외되며, 일반 키는 보조키(Ctrl·Alt·Shift) 2개 이상과 조합해 주세요.
+                      </p>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <button id="resetDefaultSplitsBtn" type="button" class="kt-btn-press px-2.5 py-1.5 rounded-[7px] border text-xs font-semibold cursor-pointer" style="background-color: var(--kt-pearl); border-color: var(--kt-hairline); color: var(--kt-ink-80);">
+                        기본값 복원
+                      </button>
+                      <button id="clearAllSplitsBtn" type="button" class="kt-btn-press px-2.5 py-1.5 rounded-[7px] border text-xs cursor-pointer" style="background-color: var(--kt-pearl); border-color: var(--kt-hairline); color: var(--kt-ink-48);">
+                        전체 비우기
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="px-3.5 py-2.5 rounded-[9px] border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs" style="background-color: var(--kt-primary-tint); border-color: var(--kt-primary); color: var(--kt-ink-80);">
+                    <div class="leading-relaxed">
+                      <strong style="color: var(--kt-primary);">10초 만에 바로 써보기</strong> · 아무 창이나 클릭한 뒤 <span class="kt-kbd">Alt</span> + <span class="kt-kbd">Shift</span> + <span class="kt-kbd">←</span> 를 눌러 화면 분할을 체험해 보세요! (단축키 클릭 변경 · 취소: Esc · 지우기: Backspace)
+                    </div>
+                    <button type="button" class="kt-btn-press px-2.5 py-1 rounded-[7px] text-xs font-semibold shrink-0 cursor-pointer self-end sm:self-center" style="background-color: var(--kt-primary); color: #ffffff;" onclick="this.parentElement.classList.add('hidden')">
+                      알겠어요
+                    </button>
+                  </div>
+                </div>
+
+                <div id="splitNotice" class="hidden px-3.5 py-2.5 rounded-[9px] text-xs flex items-center justify-between gap-3 border"></div>
+                <div id="splitGroupsContainer" class="space-y-3"></div>
+              </div>
+
+              <!-- --------------------------------------------------------- -->
+              <!-- TAB 2: DESIGNATED AREAS (Exact Sketch Layout!)            -->
+              <!-- Top-Left: '+ 영역 추가' | Top-Right: '지정 영역 설정 ?'     -->
+              <!-- Bottom: Clean '---' bar with ONLY [복제] [삭제]           -->
+              <!-- --------------------------------------------------------- -->
+              <div id="tab-custom" class="tab-content flex-1 flex flex-col justify-between gap-3.5">
+                <div class="space-y-3">
+                  <!-- Single Clean Header Line: Left '지정 영역 설정 ?' | Right '+ 영역 추가' -->
+                  <div class="flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <h1 class="kt-display text-[24px] sm:text-[26px] font-semibold leading-tight whitespace-nowrap">지정 영역 설정</h1>
+                      <div class="kt-tip-wrap shrink-0">
+                        <button type="button" aria-label="지정 영역 설정 도움말" class="w-6 h-6 rounded-full inline-flex items-center justify-center border text-xs font-semibold cursor-help" style="background-color: var(--kt-parchment); border-color: var(--kt-hairline); color: var(--kt-ink-48);">
+                          ?
+                        </button>
+                        <div class="kt-tip-popover top-full left-0 mt-2 w-[310px]">
+                          <div class="font-semibold mb-1">지정 영역이란?</div>
+                          <p style="color: #e5e5e7;">
+                            기본 분할 외에 자주 쓰는 나만의 창 크기와 위치를 미리 저장해 두는 공간입니다.<br/>
+                            각 영역에 단축키를 지정해 한 번에 불러오거나, <strong style="color: #ffffff;">스냅 기능(창을 끌면서 Shift)</strong>으로 원하는 영역에 바로 맞출 수 있어요.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <button id="addZoneBtn" type="button" class="kt-btn-press px-3.5 py-2 rounded-[8px] text-xs font-semibold cursor-pointer shrink-0 whitespace-nowrap" style="background-color: var(--kt-primary); color: #ffffff;">
+                      + 영역 추가
+                    </button>
+                  </div>
+
+                  <!-- Main 2-Column Layout active from sm/640px+ (never collapses prematurely in side pane!) -->
+                  <div class="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_228px] gap-3.5 items-stretch">
+
+                    <!-- LEFT COLUMN: Large Preview + Compact Area Properties -->
+                    <div class="flex flex-col gap-3 min-w-0">
+                      <!-- Large Screen Preview -->
+                      <div class="rounded-[11px] border p-3.5 space-y-2.5" style="background-color: var(--kt-parchment); border-color: var(--kt-hairline);">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                          <span class="text-xs font-semibold" style="color: var(--kt-ink-80);">화면 미리보기 (클릭하여 영역 선택)</span>
+                          <select id="refMonitorSelect" class="text-xs px-2 py-1 rounded-[7px] border cursor-pointer" style="background-color: var(--kt-canvas); color: var(--kt-ink); border-color: var(--kt-hairline);">
+                            <option value="uhd">모니터 1 · 3840×2160 (150%)</option>
+                            <option value="fhd">모니터 2 · 1920×1080 (100%)</option>
+                          </select>
+                        </div>
+
+                        <div id="zonePreviewCanvas" class="relative w-full aspect-[16/9] rounded-[9px] overflow-hidden border select-none" style="background-color: var(--kt-canvas); border-color: var(--kt-hairline);">
+                          <div class="absolute bottom-0 inset-x-0 h-[6.5%] flex items-center justify-center gap-1.5 border-t pointer-events-none" style="background-color: var(--kt-parchment); border-color: var(--kt-hairline);">
+                            <span class="w-2.5 h-2.5 rounded-[2px]" style="background-color: var(--kt-primary); opacity: 0.7;"></span>
+                            <span class="w-2.5 h-2.5 rounded-[2px]" style="background-color: var(--kt-ink-48); opacity: 0.3;"></span>
+                            <span class="w-2.5 h-2.5 rounded-[2px]" style="background-color: var(--kt-ink-48); opacity: 0.3;"></span>
+                          </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span id="previewReadout" class="kt-tabular" style="color: var(--kt-ink-80);"></span>
+                          <span id="dipClampWarn" class="hidden font-semibold px-2 py-0.5 rounded-[5px]" style="background-color: var(--kt-warn-bg); color: var(--kt-warn);">화면 크기에 맞게 자동 보정됨</span>
+                        </div>
+                      </div>
+
+                      <!-- Compact Area Properties Card (Cleanly spaced at every width) -->
+                      <div id="zoneEditorForm" class="rounded-[11px] border p-3.5 space-y-2.5" style="background-color: var(--kt-parchment); border-color: var(--kt-hairline);">
+                        <!-- Row 1: Area Name + Unit -->
+                        <div class="flex items-end gap-2.5">
+                          <div class="flex-1 min-w-0">
+                            <label class="block text-xs font-semibold mb-1" style="color: var(--kt-ink-48);">영역 이름</label>
+                            <input id="editZoneName" type="text" class="kt-input" placeholder="예: 집중 작업창" />
+                          </div>
+                          <div class="w-[92px] shrink-0">
+                            <div class="flex items-center gap-1 mb-1">
+                              <span class="text-xs font-semibold" style="color: var(--kt-ink-48);">단위</span>
+                              <div class="kt-tip-wrap">
+                                <span class="w-4 h-4 rounded-full inline-flex items-center justify-center text-xs border cursor-help leading-none" style="border-color: var(--kt-hairline); color: var(--kt-ink-48);">?</span>
+                                <div class="kt-tip-popover bottom-full right-0 mb-2 w-[230px]">
+                                  <strong>• %:</strong> 모니터 크기에 맞춰 자동 조절 (추천)<br/>
+                                  <strong>• px:</strong> 배율이 달라도 비슷한 체감 크기 유지
+                                </div>
+                              </div>
+                            </div>
+                            <div class="inline-flex w-full p-0.5 rounded-[7px] border" style="background-color: var(--kt-canvas); border-color: var(--kt-hairline);">
+                              <button id="unitPctBtn" type="button" class="kt-btn-press flex-1 py-1 rounded-[5px] text-xs font-semibold cursor-pointer">%</button>
+                              <button id="unitDipBtn" type="button" class="kt-btn-press flex-1 py-1 rounded-[5px] text-xs font-semibold cursor-pointer">px</button>
+                            </div>
+                          </div>
+                        </div>
+
+                        <!-- Row 2: X / Y / Width / Height (4 clean equal fields, zero clipping) -->
+                        <div class="grid grid-cols-4 gap-2">
+                          <div>
+                            <label class="block text-xs font-semibold mb-1 text-center" style="color: var(--kt-ink-48);">X</label>
+                            <input id="editZoneX" type="number" step="1" class="kt-input kt-tabular text-center" />
+                          </div>
+                          <div>
+                            <label class="block text-xs font-semibold mb-1 text-center" style="color: var(--kt-ink-48);">Y</label>
+                            <input id="editZoneY" type="number" step="1" class="kt-input kt-tabular text-center" />
+                          </div>
+                          <div>
+                            <label class="block text-xs font-semibold mb-1 text-center" style="color: var(--kt-ink-48);">너비</label>
+                            <input id="editZoneW" type="number" step="1" class="kt-input kt-tabular text-center" />
+                          </div>
+                          <div>
+                            <label class="block text-xs font-semibold mb-1 text-center" style="color: var(--kt-ink-48);">높이</label>
+                            <input id="editZoneH" type="number" step="1" class="kt-input kt-tabular text-center" />
+                          </div>
+                        </div>
+
+                        <!-- Row 3: Hotkey + '스냅 기능' Switch -->
+                        <div class="pt-2 border-t flex flex-wrap items-center gap-2" style="border-color: var(--kt-divider-soft);">
+                          <div class="flex-1 min-w-[190px] flex items-center gap-1.5">
+                            <span class="text-xs font-semibold shrink-0" style="color: var(--kt-ink-48);">단축키</span>
+                            <button id="editZoneHotkeyBtn" type="button" class="kt-btn-press flex-1 px-2.5 py-1.5 rounded-[7px] border text-xs font-semibold text-left cursor-pointer truncate"></button>
+                            <button id="clearZoneHotkeyBtn" type="button" class="kt-btn-press px-2 py-1.5 rounded-[7px] border text-xs cursor-pointer shrink-0" style="background-color: var(--kt-canvas); border-color: var(--kt-hairline); color: var(--kt-ink-48);">해제</button>
+                          </div>
+                          <div class="shrink-0 flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-[8px] border" style="background-color: var(--kt-canvas); border-color: var(--kt-hairline);">
+                            <div class="kt-tip-wrap gap-1">
+                              <span class="text-xs font-semibold whitespace-nowrap">스냅 기능</span>
+                              <span class="w-4 h-4 rounded-full inline-flex items-center justify-center text-xs border cursor-help leading-none" style="border-color: var(--kt-hairline); color: var(--kt-ink-48);">?</span>
+                              <div class="kt-tip-popover bottom-full right-0 mb-2 w-[224px]">
+                                켜두면 창을 마우스로 끌면서 <strong>Shift</strong> 키를 눌렀을 때 이 영역이 스냅 대상으로 표시됩니다.
+                              </div>
+                            </div>
+                            <button id="editZoneDragSwitch" type="button" role="switch" aria-checked="true" class="kt-switch">
+                              <span class="kt-switch-thumb"></span>
+                            </button>
+                          </div>
+                        </div>
+                        <p id="customHotkeyMsg" class="hidden text-xs"></p>
+                      </div>
+                    </div>
+
+                    <!-- RIGHT COLUMN: Single-Column Saved Designated Areas -->
+                    <div class="rounded-[11px] border p-3 flex flex-col justify-between gap-2.5 min-w-0" style="background-color: var(--kt-parchment); border-color: var(--kt-hairline);">
+                      <div class="space-y-2">
+                        <div class="flex items-center justify-between px-0.5 gap-1">
+                          <span class="text-xs font-semibold whitespace-nowrap" style="color: var(--kt-ink-80);">저장된 지정 영역</span>
+                          <div class="kt-tip-wrap gap-1 shrink-0">
+                            <span class="text-xs cursor-help whitespace-nowrap" style="color: var(--kt-ink-48);">우선 영역 순서</span>
+                            <span class="w-4 h-4 rounded-full inline-flex items-center justify-center text-xs border cursor-help leading-none" style="border-color: var(--kt-hairline); color: var(--kt-ink-48);">?</span>
+                            <div class="kt-tip-popover bottom-full right-0 mb-2 w-[240px]">
+                              항목을 <strong>위·아래로 드래그</strong>해 순서를 바꿀 수 있습니다. 영역이 서로 겹칠 때 위쪽 영역이 우선 선택됩니다. (큰 영역 안에 완전히 들어간 작은 영역은 항상 선택 가능)
+                            </div>
+                          </div>
+                        </div>
+                        <div id="customZoneList" class="space-y-1.5"></div>
+                      </div>
+                      <div class="pt-2 border-t text-xs text-center leading-relaxed" style="border-color: var(--kt-divider-soft); color: var(--kt-ink-48);">
+                        드래그로 순서 변경 · <strong style="color: var(--kt-ink-80);">Delete</strong>로 삭제
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- BOTTOM CLEAN --- BAR (Quick templates completely removed; ONLY [복제] [삭제] on right) -->
+                <div class="pt-3 border-t flex items-center justify-end gap-2" style="border-color: var(--kt-hairline);">
+                  <button id="duplicateZoneBtn" type="button" class="kt-btn-press px-3.5 py-1.5 rounded-[7px] border text-xs font-semibold cursor-pointer" style="background-color: var(--kt-canvas); border-color: var(--kt-hairline); color: var(--kt-ink-80);">복제</button>
+                  <button id="deleteZoneBtn" type="button" class="kt-btn-press px-3.5 py-1.5 rounded-[7px] text-xs font-semibold cursor-pointer" style="background-color: var(--kt-danger-bg); color: var(--kt-danger);">삭제</button>
+                </div>
+              </div>
+
+              <!-- --------------------------------------------------------- -->
+              <!-- TAB 3: GENERAL SETTINGS                                   -->
+              <!-- --------------------------------------------------------- -->
+              <div id="tab-general" class="tab-content hidden space-y-4">
+                <div>
+                  <h1 class="kt-display text-2xl font-semibold leading-tight">일반 설정</h1>
+                  <p class="mt-1 text-xs" style="color: var(--kt-ink-48);">스냅 기능과 실행 권한·자동 시작을 관리합니다.</p>
+                </div>
+
+                <div class="rounded-[11px] border p-4 space-y-3" style="background-color: var(--kt-parchment); border-color: var(--kt-hairline);">
+                  <div class="flex items-start justify-between gap-4">
+                    <div>
+                      <div class="flex items-center gap-2">
+                        <h2 class="text-sm font-semibold">스냅 기능 (Shift + 드래그)</h2>
+                        <span class="text-xs font-semibold px-2 py-0.5 rounded-[6px]" style="background-color: var(--kt-primary-tint); color: var(--kt-primary);">베타</span>
+                      </div>
+                      <p class="mt-1 text-xs leading-relaxed" style="color: var(--kt-ink-48);">
+                        창을 마우스로 끌면서 <strong>Shift</strong> 키를 누르고 있으면 저장한 지정 영역이 화면에 나타나고, 원하는 영역에서 놓으면 그 크기로 바로 맞춰집니다.
+                      </p>
+                    </div>
+                    <button id="generalDragSwitch" type="button" role="switch" aria-checked="true" class="kt-switch mt-0.5">
+                      <span class="kt-switch-thumb"></span>
+                    </button>
+                  </div>
+                  <div class="pt-2.5 border-t flex flex-wrap items-center justify-between gap-2 text-xs" style="border-color: var(--kt-divider-soft);">
+                    <span style="color: var(--kt-ink-48);">PowerToys(FancyZones)와 함께 켜져 있으면 충돌 안내가 자동으로 표시됩니다.</span>
+                    <button id="triggerPowerToysFromGeneral" type="button" class="kt-btn-press font-semibold cursor-pointer" style="color: var(--kt-primary);">안내 팝업 미리보기 →</button>
+                  </div>
+                </div>
+
+                <div class="rounded-[11px] border p-4 space-y-3" style="background-color: var(--kt-parchment); border-color: var(--kt-hairline);">
+                  <div class="flex flex-wrap items-center justify-between gap-2.5">
+                    <div>
+                      <h2 class="text-sm font-semibold">권한 설정 및 Windows 자동 시작</h2>
+                      <p class="mt-0.5 text-xs" style="color: var(--kt-ink-48);">작업 관리자 등 관리자 권한 창도 제어하려면 관리자 모드로 재시작해 주세요.</p>
+                    </div>
+                    <div class="flex items-center gap-1 text-xs p-0.5 rounded-[8px] border" style="background-color: var(--kt-canvas); border-color: var(--kt-hairline);">
+                      <button id="simPortableBtn" type="button" class="kt-btn-press px-2.5 py-1 rounded-[6px] text-xs font-semibold cursor-pointer">일반 폴더</button>
+                      <button id="simProtectedBtn" type="button" class="kt-btn-press px-2.5 py-1 rounded-[6px] text-xs font-semibold cursor-pointer">Program Files</button>
+                    </div>
+                  </div>
+
+                  <div class="p-3 rounded-[8px] border flex flex-wrap items-center justify-between gap-3 text-xs" style="background-color: var(--kt-canvas); border-color: var(--kt-hairline);">
+                    <div class="space-y-0.5">
+                      <div>현재 상태: <strong id="generalPrivStatus">일반 모드로 실행 중</strong></div>
+                      <div id="installPathNote" style="color: var(--kt-ink-48);">일반 폴더 실행 중 — 보안상 관리자 자동 시작은 Program Files 설치 시에만 활성화됩니다.</div>
+                    </div>
+                    <button id="toggleAdminPrivBtn" type="button" class="kt-btn-press px-3 py-1.5 rounded-[8px] text-xs font-semibold cursor-pointer" style="background-color: var(--kt-primary); color: #ffffff;">
+                      관리자 모드로 재시작
+                    </button>
+                  </div>
+
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <label class="startup-opt flex items-start gap-2 p-2.5 rounded-[8px] border cursor-pointer" data-mode="None">
+                      <input type="radio" name="startupMode" value="None" checked class="mt-0.5 accent-[#0066cc]" />
+                      <div>
+                        <div class="text-xs font-semibold">자동 시작 안 함</div>
+                        <div class="text-xs mt-0.5" style="color: var(--kt-ink-48);">필요할 때 직접 실행</div>
+                      </div>
+                    </label>
+                    <label class="startup-opt flex items-start gap-2 p-2.5 rounded-[8px] border cursor-pointer" data-mode="CurrentUserRegistry">
+                      <input type="radio" name="startupMode" value="CurrentUserRegistry" class="mt-0.5 accent-[#0066cc]" />
+                      <div>
+                        <div class="text-xs font-semibold">일반 모드 자동 시작</div>
+                        <div class="text-xs mt-0.5" style="color: var(--kt-ink-48);">부팅 시 트레이로 시작</div>
+                      </div>
+                    </label>
+                    <label id="adminStartupLabel" class="startup-opt flex items-start gap-2 p-2.5 rounded-[8px] border cursor-not-allowed opacity-55" data-mode="AdminTaskScheduler">
+                      <input id="adminStartupRadio" type="radio" name="startupMode" value="AdminTaskScheduler" disabled class="mt-0.5 accent-[#0066cc]" />
+                      <div>
+                        <div class="text-xs font-semibold">관리자 모드 자동 시작</div>
+                        <div class="text-xs mt-0.5" style="color: var(--kt-ink-48);">Program Files 설치 시</div>
+                      </div>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- SURFACE 2: SNAP SIMULATOR                                         -->
+      <!-- ================================================================= -->
+      <section id="surface-overlay" class="surface-panel hidden space-y-3.5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div>
+            <h2 class="kt-display text-xl font-semibold">스냅 기능 체험 (Shift + 드래그)</h2>
+            <p class="mt-1 text-xs" style="color: var(--kt-ink-48);">
+              지정 영역 설정 탭과 실시간 연동됩니다. 키보드 <strong style="color: var(--kt-ink);">Shift</strong>를 누른 채(또는 아래 토글 ON) 샘플 창 타이틀바를 끌어보세요. (<strong style="color: var(--kt-ink);">Esc</strong> 취소)
+            </p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="simShiftHoldBtn" type="button" class="kt-btn-press px-3 py-1.5 rounded-[8px] text-xs font-semibold cursor-pointer border" style="background-color: var(--kt-canvas); color: var(--kt-primary); border-color: var(--kt-primary);">
+              Shift 유지 시뮬레이션: OFF
+            </button>
+            <button id="resetSampleWinBtn" type="button" class="kt-btn-press px-3 py-1.5 rounded-[8px] border text-xs cursor-pointer" style="background-color: var(--kt-canvas); border-color: var(--kt-hairline); color: var(--kt-ink-80);">
+              창 초기화
+            </button>
+          </div>
+        </div>
+
+        <div class="px-3.5 py-2 rounded-[9px] border flex flex-wrap items-center justify-between gap-2 text-xs" style="background-color: var(--kt-canvas); border-color: var(--kt-hairline);">
+          <span id="simStatusText" style="color: var(--kt-ink-80);">대기 중 — 샘플 창 타이틀바를 끌면서 Shift를 누르세요.</span>
+          <span class="font-semibold" style="color: var(--kt-primary);">겹침 시 내부 영역 보호 → 우선 영역 순서 적용</span>
+        </div>
+
+        <div id="simDesktop" class="relative w-full aspect-[16/9] rounded-[12px] overflow-hidden border select-none" style="background-color: var(--kt-desktop-bg); border-color: var(--kt-hairline);">
+          <div id="simOverlayLayer" class="absolute inset-x-0 top-0 bottom-[7%] pointer-events-none opacity-0 transition-opacity duration-100 z-10"></div>
+
+          <div id="simWindow" class="kt-window-frame absolute rounded-[10px] border overflow-hidden z-20" style="left: 8%; top: 10%; width: 38%; height: 48%; background-color: var(--kt-canvas); border-color: var(--kt-hairline);">
+            <div id="simWindowTitlebar" class="h-9 px-3 flex items-center justify-between border-b cursor-grab active:cursor-grabbing" style="background-color: var(--kt-parchment); border-color: var(--kt-hairline);">
+              <div class="flex items-center gap-2 text-xs font-semibold">
+                <span class="w-2.5 h-2.5 rounded-full" style="background-color: var(--kt-primary);"></span>
+                <span>샘플 창 (여기를 잡고 드래그)</span>
+              </div>
+              <span class="text-xs" style="color: var(--kt-ink-48);">─ □ ✕</span>
+            </div>
+            <div class="p-4 space-y-2.5">
+              <div class="h-3 w-2/5 rounded-full" style="background-color: var(--kt-hairline);"></div>
+              <div class="h-2.5 w-4/5 rounded-full" style="background-color: var(--kt-divider-soft);"></div>
+              <div class="h-2.5 w-3/5 rounded-full" style="background-color: var(--kt-divider-soft);"></div>
+              <div id="simWindowCoords" class="pt-3 text-xs kt-tabular" style="color: var(--kt-ink-48);">위치: 8%, 10% · 크기: 38% × 48%</div>
+            </div>
+          </div>
+
+          <div class="absolute bottom-0 inset-x-0 h-[7%] px-4 flex items-center justify-between border-t z-30" style="background-color: var(--kt-canvas); border-color: var(--kt-hairline);">
+            <span class="text-xs" style="color: var(--kt-ink-48);">Windows 11 작업 표시줄</span>
+            <span class="text-xs kt-tabular" style="color: var(--kt-ink-48);">3840×2160 · 150%</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- SURFACE 3: TRAY POPUP MENU                                        -->
+      <!-- ================================================================= -->
+      <section id="surface-tray" class="surface-panel hidden space-y-3.5">
+        <div>
+          <h2 class="kt-display text-xl font-semibold">트레이 팝업 메뉴</h2>
+          <p class="mt-1 text-xs" style="color: var(--kt-ink-48);">
+            최초 실행 및 수동 실행 시 메인 설정 창이 바로 열리며, 창을 닫은(X) 뒤 트레이에서 계속 실행됩니다.
+          </p>
+        </div>
+
+        <div id="trayScene" class="relative w-full h-[400px] rounded-[12px] overflow-hidden border select-none flex items-end justify-end" style="background-color: var(--kt-desktop-bg); border-color: var(--kt-hairline);">
+          <div id="trayPopup" class="kt-window-frame absolute right-5 bottom-16 w-[240px] rounded-[12px] border p-2 space-y-1.5 z-20" style="background-color: var(--kt-canvas); border-color: var(--kt-hairline);">
+            <div class="px-2.5 py-1.5 flex items-center justify-between border-b" style="border-color: var(--kt-divider-soft);">
+              <span class="text-xs font-semibold">Keytile v1.0</span>
+              <span id="trayPrivTag" class="text-xs px-2 py-0.5 rounded-[6px]" style="background-color: var(--kt-chip-bg); color: var(--kt-ink-48);">일반 모드</span>
+            </div>
+
+            <button id="trayOpenSettings" type="button" class="kt-btn-press w-full px-2.5 py-2 rounded-[8px] text-xs font-semibold text-left flex items-center justify-between cursor-pointer" style="background-color: var(--kt-primary-tint); color: var(--kt-primary);">
+              <span>설정 열기</span>
+              <span class="text-xs font-normal">더블클릭</span>
+            </button>
+
+            <div class="w-full px-2.5 py-2 rounded-[8px] flex items-center justify-between gap-2" style="background-color: var(--kt-parchment);">
+              <span class="text-xs font-semibold" style="color: var(--kt-ink);">스냅 기능</span>
+              <button id="trayDragSwitch" type="button" role="switch" aria-checked="true" class="kt-switch">
+                <span class="kt-switch-thumb"></span>
+              </button>
+            </div>
+
+            <div class="my-1 border-t" style="border-color: var(--kt-divider-soft);"></div>
+
+            <button id="trayExit" type="button" class="kt-btn-press w-full px-2.5 py-2 rounded-[8px] text-xs font-semibold text-left cursor-pointer" style="color: var(--kt-danger);">
+              Keytile 종료
+            </button>
+          </div>
+
+          <div class="w-full h-12 px-5 flex items-center justify-end gap-4 border-t z-10" style="background-color: var(--kt-canvas); border-color: var(--kt-hairline);">
+            <span class="text-xs" style="color: var(--kt-ink-48);">트레이 아이콘 클릭 →</span>
+            <button id="trayIconTrigger" type="button" class="kt-btn-press w-8 h-8 rounded-[8px] flex items-center justify-center border cursor-pointer" style="background-color: var(--kt-primary-tint); border-color: var(--kt-primary);" title="Keytile">
+              <svg width="15" height="15" viewBox="0 0 18 18" fill="none">
+                <rect x="1.5" y="1.5" width="6.5" height="15" rx="1.8" fill="currentColor"/>
+                <rect x="10" y="1.5" width="6.5" height="6.5" rx="1.8" style="fill: var(--kt-primary);"/>
+                <rect x="10" y="10" width="6.5" height="6.5" rx="1.8" fill="currentColor" fill-opacity="0.35"/>
+              </svg>
+            </button>
+            <span class="text-xs kt-tabular" style="color: var(--kt-ink-80);">오후 6:09</span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- MODAL 1: POWERTOYS CONFLICT WARNING -->
+    <div id="powerToysModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4" style="background-color: rgba(0, 0, 0, 0.45);">
+      <div class="kt-window-frame w-full max-w-[440px] rounded-[12px] border p-6 space-y-4" style="background-color: var(--kt-canvas); border-color: var(--kt-hairline);">
+        <div class="flex items-start gap-3">
+          <div class="w-9 h-9 rounded-full flex items-center justify-center shrink-0 font-semibold text-sm" style="background-color: var(--kt-warn-bg); color: var(--kt-warn);">!</div>
+          <div>
+            <h3 class="text-base font-semibold">PowerToys FancyZones 충돌 안내</h3>
+            <p class="mt-1.5 text-xs leading-relaxed" style="color: var(--kt-ink-48);">
+              현재 실행 중인 PowerToys의 <strong style="color: var(--kt-ink);">FancyZones (Shift + 드래그)</strong> 기능이 켜져 있어 Keytile 스냅 기능과 동시에 동작할 수 있습니다.
+            </p>
+            <p class="mt-1.5 text-xs leading-relaxed" style="color: var(--kt-ink-48);">
+              원활한 사용을 위해 PowerToys에서 FancyZones를 끄거나, Keytile의 스냅 기능을 꺼서 사용해 주세요.
+            </p>
+          </div>
+        </div>
+        <label class="flex items-center gap-2 text-xs cursor-pointer" style="color: var(--kt-ink-80);">
+          <input type="checkbox" class="accent-[#0066cc]" />
+          <span>다시 표시하지 않음</span>
+        </label>
+        <div class="pt-1 flex flex-wrap items-center justify-end gap-2">
+          <button id="ptDisableDragBtn" type="button" class="kt-btn-press px-3.5 py-2 rounded-[8px] border text-xs font-semibold cursor-pointer" style="background-color: var(--kt-parchment); border-color: var(--kt-hairline); color: var(--kt-ink-80);">
+            Keytile 스냅 기능 끄기
+          </button>
+          <button id="ptContinueBtn" type="button" class="kt-btn-press px-4 py-2 rounded-[8px] text-xs font-semibold cursor-pointer" style="background-color: var(--kt-primary); color: #ffffff;">
+            그대로 계속 사용
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL 2: CONFIG RECOVERY -->
+    <div id="recoveryModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4" style="background-color: rgba(0, 0, 0, 0.45);">
+      <div class="kt-window-frame w-full max-w-[440px] rounded-[12px] border p-6 space-y-4" style="background-color: var(--kt-canvas); border-color: var(--kt-hairline);">
+        <div class="flex items-start gap-3">
+          <div class="w-9 h-9 rounded-full flex items-center justify-center shrink-0 font-semibold text-sm" style="background-color: var(--kt-danger-bg); color: var(--kt-danger);">!</div>
+          <div>
+            <h3 class="text-base font-semibold">저장된 설정을 불러오지 못했습니다</h3>
+            <p class="mt-1.5 text-xs leading-relaxed" style="color: var(--kt-ink-48);">
+              설정 파일이 손상되어 기존 파일을 따로 보관해 두었습니다. 직전 정상 설정으로 복구하거나 처음 상태로 시작할 수 있어요.
+            </p>
+          </div>
+        </div>
+        <div class="pt-1 flex flex-wrap items-center justify-end gap-2">
+          <button id="recDefaultBtn" type="button" class="kt-btn-press px-3.5 py-2 rounded-[8px] border text-xs cursor-pointer" style="background-color: var(--kt-parchment); border-color: var(--kt-hairline); color: var(--kt-ink-80);">
+            초기 설정으로 시작
+          </button>
+          <button id="recRestoreBtn" type="button" class="kt-btn-press px-4 py-2 rounded-[8px] text-xs font-semibold cursor-pointer" style="background-color: var(--kt-primary); color: #ffffff;">
+            직전 설정으로 복구
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const MONITORS = {
+      uhd: { label: '3840×2160 (150%)', physW: 3840, physH: 2088, dipW: 2560, dipH: 1392, scale: 1.5 },
+      fhd: { label: '1920×1080 (100%)', physW: 1920, physH: 1032, dipW: 1920, dipH: 1032, scale: 1.0 }
+    };
+
+    const SPLIT_DEFS = [
+      { id: 'HalfLeft', group: '1/2 분할', name: '좌 1/2', rect: [0, 0, 50, 100] },
+      { id: 'HalfRight', group: '1/2 분할', name: '우 1/2', rect: [50, 0, 50, 100] },
+      { id: 'HalfTop', group: '1/2 분할', name: '상 1/2', rect: [0, 0, 100, 50] },
+      { id: 'HalfBottom', group: '1/2 분할', name: '하 1/2', rect: [0, 50, 100, 50] },
+      { id: 'ThirdLeft', group: '1/3 분할', name: '좌 1/3', rect: [0, 0, 33.33, 100] },
+      { id: 'ThirdCenter', group: '1/3 분할', name: '중앙 1/3', rect: [33.33, 0, 33.34, 100] },
+      { id: 'ThirdRight', group: '1/3 분할', name: '우 1/3', rect: [66.67, 0, 33.33, 100] },
+      { id: 'TwoThirdsLeft', group: '2/3 분할', name: '좌 2/3', rect: [0, 0, 66.67, 100] },
+      { id: 'TwoThirdsRight', group: '2/3 분할', name: '우 2/3', rect: [33.33, 0, 66.67, 100] },
+      { id: 'QuarterTopLeft', group: '쿼터뷰 (4분할)', name: '좌상 1/4', rect: [0, 0, 50, 50] },
+      { id: 'QuarterTopRight', group: '쿼터뷰 (4분할)', name: '우상 1/4', rect: [50, 0, 50, 50] },
+      { id: 'QuarterBottomLeft', group: '쿼터뷰 (4분할)', name: '좌하 1/4', rect: [0, 50, 50, 50] },
+      { id: 'QuarterBottomRight', group: '쿼터뷰 (4분할)', name: '우하 1/4', rect: [50, 50, 50, 50] }
+    ];
+
+    const DEFAULT_SPLIT_HOTKEYS = {
+      HalfLeft: 'Alt + Shift + ←', HalfRight: 'Alt + Shift + →', HalfTop: 'Alt + Shift + ↑', HalfBottom: 'Alt + Shift + ↓',
+      ThirdLeft: 'Ctrl + Alt + ←', ThirdCenter: 'Ctrl + Alt + ↓', ThirdRight: 'Ctrl + Alt + →',
+      TwoThirdsLeft: 'Ctrl + Alt + A', TwoThirdsRight: 'Ctrl + Alt + S',
+      QuarterTopLeft: 'Ctrl + Alt + U', QuarterTopRight: 'Ctrl + Alt + I', QuarterBottomLeft: 'Ctrl + Alt + J', QuarterBottomRight: 'Ctrl + Alt + K'
+    };
+
+    const RESERVED_COMBOS = new Set([
+      'Alt + Tab', 'Alt + Shift + Tab', 'Alt + F4', 'Alt + Escape', 'Alt + Space',
+      'Ctrl + Alt + Delete', 'Ctrl + Shift + Escape', 'Ctrl + Escape'
+    ]);
+
+    const state = {
+      activeSurface: 'settings',
+      activeTab: 'custom',
+      enableDragSnapBeta: true,
+      isAdmin: false,
+      isProtectedPath: false,
+      refMonitor: 'uhd',
+      recordingTarget: null,
+      draggedZoneId: null,
+      splitHotkeys: { ...DEFAULT_SPLIT_HOTKEYS },
+      customZones: [
+        { id: 'z1', name: '집중 작업창', unit: 'Percentage', x: 15, y: 5, width: 70, height: 90, enableDragSnap: true, hotkey: 'Ctrl + Alt + C' },
+        { id: 'z2', name: '사이드 메신저', unit: 'Dip', x: 0, y: 0, width: 420, height: 1392, enableDragSnap: true, hotkey: 'Ctrl + Alt + M' },
+        { id: 'z3', name: '중앙 미니 메모', unit: 'Percentage', x: 32, y: 26, width: 36, height: 48, enableDragSnap: true, hotkey: null },
+        { id: 'z4', name: '우측 레퍼런스', unit: 'Percentage', x: 56, y: 0, width: 44, height: 100, enableDragSnap: true, hotkey: 'Ctrl + Alt + N' }
+      ],
+      selectedZoneId: 'z3'
+    };
+
+    // Navigation
+    function renderSurfaceTabs() {
+      document.querySelectorAll('.surface-tab').forEach(btn => {
+        const active = btn.dataset.surface === state.activeSurface;
+        btn.style.backgroundColor = active ? 'var(--kt-primary)' : 'transparent';
+        btn.style.color = active ? '#ffffff' : 'var(--kt-ink-80)';
+      });
+      document.querySelectorAll('.surface-panel').forEach(sec => {
+        sec.classList.toggle('hidden', sec.id !== `surface-${state.activeSurface}`);
+      });
+    }
+    document.querySelectorAll('.surface-tab').forEach(btn => {
+      btn.addEventListener('click', () => { state.activeSurface = btn.dataset.surface; stopRecording(); renderSurfaceTabs(); if (state.activeSurface === 'overlay') renderSimOverlay(); });
+    });
+
+    function renderNavTabs() {
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        const active = btn.dataset.tab === state.activeTab;
+        btn.style.backgroundColor = active ? 'var(--kt-canvas)' : 'transparent';
+        btn.style.color = active ? 'var(--kt-primary)' : 'var(--kt-ink-80)';
+        btn.style.fontWeight = active ? '600' : '400';
+        btn.style.border = active ? '1px solid var(--kt-hairline)' : '1px solid transparent';
+      });
+      document.querySelectorAll('.tab-content').forEach(panel => {
+        panel.classList.toggle('hidden', panel.id !== `tab-${state.activeTab}`);
+      });
+    }
+    document.querySelectorAll('.nav-tab').forEach(btn => {
+      btn.addEventListener('click', () => { state.activeTab = btn.dataset.tab; stopRecording(); renderNavTabs(); });
+    });
+    document.getElementById('sidebarPrivRow').addEventListener('click', () => { state.activeTab = 'general'; renderNavTabs(); });
+
+    // Hotkey Recorder + Delete key + Visual Editor Escape
+    function findDuplicate(combo, exclude) {
+      for (const def of SPLIT_DEFS) {
+        if (exclude.type === 'split' && exclude.id === def.id) continue;
+        if (state.splitHotkeys[def.id] === combo) return `기본 분할 "${def.name}"`;
+      }
+      for (const z of state.customZones) {
+        if (exclude.type === 'custom' && exclude.id === z.id) continue;
+        if (z.hotkey === combo) return `지정 영역 "${z.name}"`;
+      }
+      return null;
+    }
+    function normalizeKeyName(e) {
+      if (e.code.startsWith('Numpad')) return e.code;
+      if (e.key === 'ArrowLeft') return '←';
+      if (e.key === 'ArrowRight') return '→';
+      if (e.key === 'ArrowUp') return '↑';
+      if (e.key === 'ArrowDown') return '↓';
+      if (e.key === ' ') return 'Space';
+      if (e.key.length === 1) return e.key.toUpperCase();
+      return e.key;
+    }
+    function validateHotkeyEvent(e, target) {
+      if (e.key === 'Meta' || e.metaKey) return { ok: false, msg: 'Windows 키는 시스템 단축키 충돌 방지를 위해 지원하지 않습니다.' };
+      if (['Control', 'Alt', 'Shift'].includes(e.key)) return { pending: true };
+      const key = normalizeKeyName(e);
+      if (['PrintScreen', 'Pause', 'ContextMenu'].includes(key)) return { ok: false, msg: `${key} 키는 등록할 수 없습니다.` };
+      const mods = [];
+      if (e.ctrlKey) mods.push('Ctrl');
+      if (e.altKey) mods.push('Alt');
+      if (e.shiftKey) mods.push('Shift');
+      if (!mods.length) return { ok: false, msg: 'Ctrl, Alt, Shift 보조키와 함께 눌러 주세요.' };
+      const isFn = /^F([1-9]|1[0-2])$/.test(key);
+      if (!isFn && mods.length < 2) return { ok: false, msg: '일반 키는 오입력 방지를 위해 보조키 2개 이상(예: Ctrl+Alt)과 조합해 주세요.' };
+      const combo = [...mods, key].join(' + ');
+      if (RESERVED_COMBOS.has(combo)) return { ok: false, msg: `${combo} 조합은 Windows 예약 단축키입니다.` };
+      const dup = findDuplicate(combo, target);
+      if (dup) return { ok: false, msg: `${combo}은(는) 이미 ${dup}에서 사용 중입니다.` };
+      let hint = null;
+      if (key.startsWith('Numpad')) hint = 'NumPad 키는 NumLock이 켜진 상태에서만 동작합니다.';
+      else if (mods.length === 2 && mods.includes('Alt') && mods.includes('Shift')) hint = '다국어 입력기가 설치된 PC에서는 Alt+Shift가 언어 전환과 겹칠 수 있습니다.';
+      return { ok: true, combo, hint };
+    }
+    function showSplitNotice(text, tone) {
+      const box = document.getElementById('splitNotice');
+      if (!text) { box.classList.add('hidden'); return; }
+      box.classList.remove('hidden');
+      const styles = {
+        error: { bg: 'var(--kt-danger-bg)', fg: 'var(--kt-danger)', bd: 'var(--kt-danger)' },
+        warn: { bg: 'var(--kt-warn-bg)', fg: 'var(--kt-warn)', bd: 'var(--kt-warn)' },
+        info: { bg: 'var(--kt-primary-tint)', fg: 'var(--kt-primary)', bd: 'var(--kt-primary)' }
+      }[tone || 'info'];
+      box.style.backgroundColor = styles.bg; box.style.color = styles.fg; box.style.borderColor = styles.bd;
+      box.innerHTML = `<span>${text}</span><button type="button" class="text-xs font-semibold cursor-pointer" onclick="this.parentElement.classList.add('hidden')">닫기</button>`;
+    }
+    function stopRecording() { state.recordingTarget = null; renderSplitPresets(); renderCustomEditor(); }
+
+    function deleteSelectedZone() {
+      if (!state.selectedZoneId || state.customZones.length === 0) return;
+      const idx = state.customZones.findIndex(z => z.id === state.selectedZoneId);
+      if (idx < 0) return;
+      state.customZones.splice(idx, 1);
+      state.selectedZoneId = state.customZones[Math.min(idx, state.customZones.length - 1)]?.id || null;
+      flashSaved(); renderCustomZones();
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (state.recordingTarget) {
+        e.preventDefault(); e.stopPropagation();
+        if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.shiftKey) { stopRecording(); return; }
+        if ((e.key === 'Backspace' || e.key === 'Delete') && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+          if (state.recordingTarget.type === 'split') state.splitHotkeys[state.recordingTarget.id] = null;
+          else { const z = state.customZones.find(x => x.id === state.recordingTarget.id); if (z) z.hotkey = null; }
+          stopRecording(); return;
+        }
+        const res = validateHotkeyEvent(e, state.recordingTarget);
+        if (res.pending) return;
+        if (!res.ok) {
+          if (state.recordingTarget.type === 'split') showSplitNotice(res.msg, 'error');
+          else { const m = document.getElementById('customHotkeyMsg'); m.textContent = res.msg; m.style.color = 'var(--kt-danger)'; m.classList.remove('hidden'); }
+          return;
+        }
+        if (state.recordingTarget.type === 'split') {
+          state.splitHotkeys[state.recordingTarget.id] = res.combo;
+          showSplitNotice(res.hint ? `등록됨 (${res.combo}) — 참고: ${res.hint}` : null, 'warn');
+        } else {
+          const z = state.customZones.find(x => x.id === state.recordingTarget.id);
+          if (z) z.hotkey = res.combo;
+          const m = document.getElementById('customHotkeyMsg');
+          if (res.hint) { m.textContent = res.hint; m.style.color = 'var(--kt-warn)'; m.classList.remove('hidden'); }
+          else m.classList.add('hidden');
+        }
+        flashSaved(); stopRecording(); return;
+      }
+      const tag = document.activeElement?.tagName;
+      if (e.key === 'Delete' && !e.ctrlKey && !e.altKey && !e.shiftKey && state.activeSurface === 'settings' && state.activeTab === 'custom' && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+        e.preventDefault(); deleteSelectedZone();
+      }
+    });
+
+    function flashSaved() {
+      const el = document.getElementById('titlebarSaveStatus');
+      el.textContent = '방금 저장됨';
+      setTimeout(() => { el.textContent = '자동 저장됨'; }, 1400);
+    }
+
+    // Tab 1: Split Presets
+    function miniDiagramSvg([x, y, w, h]) {
+      const rx = 2 + (x / 100) * 26, ry = 2 + (y / 100) * 16, rw = (w / 100) * 26, rh = (h / 100) * 16;
+      return `<svg width="30" height="20" viewBox="0 0 30 20" fill="none" class="shrink-0">
+        <rect x="1" y="1" width="28" height="18" rx="3" style="fill: var(--kt-canvas); stroke: var(--kt-hairline);" stroke-width="1"/>
+        <rect x="${rx.toFixed(1)}" y="${ry.toFixed(1)}" width="${rw.toFixed(1)}" height="${rh.toFixed(1)}" rx="1.8" style="fill: var(--kt-primary);"/>
+      </svg>`;
+    }
+    function renderSplitPresets() {
+      const container = document.getElementById('splitGroupsContainer');
+      const groups = [
+        { name: '1/2 분할', sub: 'Alt + Shift + 방향키' },
+        { name: '1/3 분할', sub: 'Ctrl + Alt + ← / ↓ / →' },
+        { name: '2/3 분할', sub: 'Ctrl + Alt + A / S' },
+        { name: '쿼터뷰 (4분할)', sub: 'Ctrl + Alt + U / I / J / K' }
+      ];
+      container.innerHTML = groups.map(g => {
+        const items = SPLIT_DEFS.filter(d => d.group === g.name);
+        return `<div class="rounded-[10px] border p-3.5 space-y-2.5" style="background-color: var(--kt-parchment); border-color: var(--kt-hairline);">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-semibold" style="color: var(--kt-ink-80);">${g.name}</span>
+            <span class="text-xs" style="color: var(--kt-ink-48);">기본: ${g.sub}</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            ${items.map(item => {
+              const combo = state.splitHotkeys[item.id];
+              const isRec = state.recordingTarget?.type === 'split' && state.recordingTarget.id === item.id;
+              return `<div class="flex items-center justify-between gap-2 p-2 px-2.5 rounded-[8px] border" style="background-color: var(--kt-canvas); border-color: ${isRec ? 'var(--kt-primary-focus)' : 'var(--kt-hairline)'};">
+                <div class="flex items-center gap-2 min-w-0">${miniDiagramSvg(item.rect)}<span class="text-xs sm:text-sm font-semibold truncate">${item.name}</span></div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button data-record-split="${item.id}" type="button" class="kt-btn-press px-2.5 py-1 rounded-[7px] text-xs font-semibold cursor-pointer border"
+                    style="${isRec ? 'background-color: var(--kt-primary); color: #ffffff; border-color: var(--kt-primary);' : combo ? 'background-color: var(--kt-parchment); color: var(--kt-ink); border-color: var(--kt-hairline);' : 'background-color: var(--kt-parchment); color: var(--kt-ink-48); border-color: var(--kt-hairline);'}">
+                    ${isRec ? '입력 대기...' : (combo || '단축키 미지정')}
+                  </button>
+                  ${combo ? `<button data-clear-split="${item.id}" type="button" class="kt-btn-press w-5 h-5 rounded-[5px] text-xs flex items-center justify-center cursor-pointer" style="color: var(--kt-ink-48);" title="지우기">✕</button>` : ''}
+                </div>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>`;
+      }).join('');
+      container.querySelectorAll('[data-record-split]').forEach(btn => btn.addEventListener('click', () => { state.recordingTarget = { type: 'split', id: btn.dataset.recordSplit }; showSplitNotice('원하는 키 조합을 눌러주세요 (취소: Esc · 지우기: Backspace · 일반 키는 보조키 2개 이상)', 'info'); renderSplitPresets(); }));
+      container.querySelectorAll('[data-clear-split]').forEach(btn => btn.addEventListener('click', () => { state.splitHotkeys[btn.dataset.clearSplit] = null; flashSaved(); renderSplitPresets(); }));
+    }
+    document.getElementById('resetDefaultSplitsBtn').addEventListener('click', () => { state.splitHotkeys = { ...DEFAULT_SPLIT_HOTKEYS }; showSplitNotice('기본 단축키로 복원했습니다.', 'info'); flashSaved(); renderSplitPresets(); });
+    document.getElementById('clearAllSplitsBtn').addEventListener('click', () => { SPLIT_DEFS.forEach(d => { state.splitHotkeys[d.id] = null; }); showSplitNotice('모든 기본 분할 단축키를 비웠습니다.', 'info'); flashSaved(); renderSplitPresets(); });
+
+    // Tab 2: Math + List + Interactive Preview Drag/Resize
+    function roundAway(v) { return v >= 0 ? Math.floor(v + 0.5) : Math.ceil(v - 0.5); }
+    function computeZonePixelRect(zone, mon) {
+      let left, top, right, bottom, clamped = false;
+      if (zone.unit === 'Percentage') {
+        left = Math.max(0, Math.min(mon.physW, roundAway(mon.physW * zone.x / 100)));
+        right = Math.max(left + 120, Math.min(mon.physW, roundAway(mon.physW * (zone.x + zone.width) / 100)));
+        top = Math.max(0, Math.min(mon.physH, roundAway(mon.physH * zone.y / 100)));
+        bottom = Math.max(top + 120, Math.min(mon.physH, roundAway(mon.physH * (zone.y + zone.height) / 100)));
+      } else {
+        left = roundAway(zone.x * mon.scale); right = roundAway((zone.x + zone.width) * mon.scale);
+        top = roundAway(zone.y * mon.scale); bottom = roundAway((zone.y + zone.height) * mon.scale);
+        let w = Math.max(roundAway(120 * mon.scale), right - left), h = Math.max(roundAway(120 * mon.scale), bottom - top);
+        if (w > mon.physW || h > mon.physH || left < 0 || top < 0 || left + w > mon.physW || top + h > mon.physH) clamped = true;
+        w = Math.min(w, mon.physW); h = Math.min(h, mon.physH);
+        left = Math.max(0, Math.min(mon.physW - w, left)); top = Math.max(0, Math.min(mon.physH - h, top));
+        right = left + w; bottom = top + h;
+      }
+      return { left, top, right, bottom, width: right - left, height: bottom - top, clamped };
+    }
+
+    function renderCustomZones() {
+      const list = document.getElementById('customZoneList');
+      if (state.customZones.length === 0) {
+        list.innerHTML = `<div class="p-4 rounded-[9px] border border-dashed text-xs text-center" style="border-color: var(--kt-hairline); color: var(--kt-ink-48);">저장된 지정 영역이 없습니다.<br/>상단 <strong>+ 영역 추가</strong>를 눌러 추가해 보세요.</div>`;
+      } else {
+        list.innerHTML = state.customZones.map((z, idx) => {
+          const sel = z.id === state.selectedZoneId;
+          return `<div data-select-zone="${z.id}" draggable="true" tabindex="0"
+            class="zone-list-item p-2.5 rounded-[9px] border cursor-grab active:cursor-grabbing transition-colors outline-none space-y-1.5"
+            style="background-color: ${sel ? 'var(--kt-primary-tint)' : 'var(--kt-canvas)'}; border-color: ${sel ? 'var(--kt-primary)' : 'var(--kt-hairline)'};">
+            <div class="flex items-center gap-2 min-w-0">
+              <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor" class="shrink-0" style="color: var(--kt-ink-48); opacity: 0.65;">
+                <circle cx="2.5" cy="2.5" r="1.2"/><circle cx="7.5" cy="2.5" r="1.2"/>
+                <circle cx="2.5" cy="7" r="1.2"/><circle cx="7.5" cy="7" r="1.2"/>
+                <circle cx="2.5" cy="11.5" r="1.2"/><circle cx="7.5" cy="11.5" r="1.2"/>
+              </svg>
+              <span class="kt-tabular text-xs font-semibold px-1.5 py-0.5 rounded-[5px] shrink-0" style="background-color: ${sel ? 'var(--kt-primary)' : 'var(--kt-parchment)'}; color: ${sel ? '#ffffff' : 'var(--kt-ink-48)'};">#${idx + 1}</span>
+              <span class="text-xs sm:text-sm font-semibold truncate">${z.name}</span>
+            </div>
+            <div class="pl-5 flex items-center justify-between gap-1.5 text-xs">
+              <span class="px-2 py-0.5 rounded-[5px] truncate" style="background-color: var(--kt-parchment); color: ${z.hotkey ? 'var(--kt-ink)' : 'var(--kt-ink-48)'};">
+                ${z.hotkey || '단축키 미지정'}
+              </span>
+              ${z.enableDragSnap ? `<span class="text-xs font-semibold shrink-0" style="color: var(--kt-primary);">스냅</span>` : `<span class="text-xs shrink-0" style="color: var(--kt-ink-48);">스냅 꺼짐</span>`}
+            </div>
+          </div>`;
+        }).join('');
+      }
+
+      list.querySelectorAll('.zone-list-item').forEach(el => {
+        const id = el.dataset.selectZone;
+        el.addEventListener('click', () => { state.selectedZoneId = id; stopRecording(); renderCustomZones(); const c = list.querySelector(`[data-select-zone="${state.selectedZoneId}"]`); if (c) c.focus(); });
+        el.addEventListener('dragstart', (e) => { state.draggedZoneId = id; el.classList.add('zone-card-dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id); });
+        el.addEventListener('dragover', (e) => { e.preventDefault(); if (!state.draggedZoneId || state.draggedZoneId === id) return; const rect = el.getBoundingClientRect(); const above = (e.clientY - rect.top) < rect.height / 2; el.classList.toggle('zone-card-drop-above', above); el.classList.toggle('zone-card-drop-below', !above); });
+        el.addEventListener('dragleave', () => { el.classList.remove('zone-card-drop-above', 'zone-card-drop-below'); });
+        el.addEventListener('drop', (e) => {
+          e.preventDefault(); el.classList.remove('zone-card-drop-above', 'zone-card-drop-below');
+          const fromId = state.draggedZoneId; if (!fromId || fromId === id) return;
+          const fromIdx = state.customZones.findIndex(z => z.id === fromId);
+          if (fromIdx < 0) return;
+          const rect = el.getBoundingClientRect(); const before = (e.clientY - rect.top) < rect.height / 2;
+          const [moved] = state.customZones.splice(fromIdx, 1);
+          let toIdx = state.customZones.findIndex(z => z.id === id);
+          if (!before) toIdx += 1;
+          state.customZones.splice(toIdx, 0, moved);
+          state.selectedZoneId = moved.id; state.draggedZoneId = null; flashSaved(); renderCustomZones();
+        });
+        el.addEventListener('dragend', () => { state.draggedZoneId = null; list.querySelectorAll('.zone-list-item').forEach(c => c.classList.remove('zone-card-dragging', 'zone-card-drop-above', 'zone-card-drop-below')); });
+      });
+
+      renderCustomPreview();
+      renderCustomEditor();
+    }
+
+    // Screen Preview (Pure v1.0 A안: click to select, live reflection of numeric values)
+    function renderCustomPreview() {
+      const canvas = document.getElementById('zonePreviewCanvas');
+      const mon = MONITORS[state.refMonitor];
+      canvas.querySelectorAll('.preview-zone-box').forEach(n => n.remove());
+      const ordered = state.customZones.map((z, idx) => ({ z, idx })).reverse();
+      ordered.sort((a, b) => (a.z.id === state.selectedZoneId ? 1 : b.z.id === state.selectedZoneId ? -1 : 0));
+
+      ordered.forEach(({ z, idx }) => {
+        const r = computeZonePixelRect(z, mon);
+        const sel = z.id === state.selectedZoneId;
+        const box = document.createElement('div');
+        box.className = 'preview-zone-box absolute rounded-[6px] p-2 cursor-pointer flex flex-col justify-between overflow-hidden transition-all duration-100';
+        box.style.left = `${(r.left / mon.physW) * 100}%`; box.style.top = `${(r.top / mon.physH) * 93.5}%`;
+        box.style.width = `${(r.width / mon.physW) * 100}%`; box.style.height = `${(r.height / mon.physH) * 93.5}%`;
+        box.style.backgroundColor = sel ? 'var(--kt-primary-tint-strong)' : 'var(--kt-parchment)';
+        box.style.opacity = sel ? '1' : '0.72';
+        box.style.border = sel ? '2px solid var(--kt-primary)' : '1px dashed var(--kt-ink-48)';
+        box.style.zIndex = sel ? '15' : String(idx + 1);
+        box.innerHTML = `<span class="text-xs font-semibold truncate" style="color: ${sel ? 'var(--kt-primary)' : 'var(--kt-ink-80)'};">#${idx + 1} ${z.name}</span>
+          ${sel ? `<span class="kt-tabular text-xs font-semibold self-end px-1.5 py-0.5 rounded-[5px]" style="background-color: var(--kt-canvas); color: var(--kt-primary);">${r.width}×${r.height} px</span>` : ''}`;
+        box.addEventListener('click', () => { state.selectedZoneId = z.id; renderCustomZones(); });
+        canvas.appendChild(box);
+      });
+
+      const cur = state.customZones.find(z => z.id === state.selectedZoneId);
+      if (cur) {
+        const r = computeZonePixelRect(cur, mon);
+        document.getElementById('previewReadout').textContent = `적용 크기 (${mon.label}): 위치 ${r.left}, ${r.top} · 크기 ${r.width} × ${r.height} px`;
+        document.getElementById('dipClampWarn').classList.toggle('hidden', !r.clamped);
+      } else {
+        document.getElementById('previewReadout').textContent = '선택된 지정 영역이 없습니다.';
+        document.getElementById('dipClampWarn').classList.add('hidden');
+      }
+    }
+
+    function renderCustomEditor() {
+      const z = state.customZones.find(x => x.id === state.selectedZoneId);
+      const form = document.getElementById('zoneEditorForm');
+      const hasSel = Boolean(z);
+      form.style.opacity = hasSel ? '1' : '0.45'; form.style.pointerEvents = hasSel ? 'auto' : 'none';
+      document.getElementById('duplicateZoneBtn').disabled = !hasSel;
+      document.getElementById('deleteZoneBtn').disabled = !hasSel;
+      if (!z) return;
+
+      document.getElementById('editZoneName').value = z.name;
+      document.getElementById('editZoneX').value = z.x; document.getElementById('editZoneY').value = z.y;
+      document.getElementById('editZoneW').value = z.width; document.getElementById('editZoneH').value = z.height;
+      const isPct = z.unit === 'Percentage';
+      document.getElementById('unitPctBtn').style.backgroundColor = isPct ? 'var(--kt-primary)' : 'transparent';
+      document.getElementById('unitPctBtn').style.color = isPct ? '#ffffff' : 'var(--kt-ink-80)';
+      document.getElementById('unitDipBtn').style.backgroundColor = !isPct ? 'var(--kt-primary)' : 'transparent';
+      document.getElementById('unitDipBtn').style.color = !isPct ? '#ffffff' : 'var(--kt-ink-80)';
+
+      const hkBtn = document.getElementById('editZoneHotkeyBtn');
+      const isRec = state.recordingTarget?.type === 'custom' && state.recordingTarget.id === z.id;
+      hkBtn.textContent = isRec ? '키 입력 대기...' : (z.hotkey || '단축키 미지정 (클릭)');
+      hkBtn.style.backgroundColor = isRec ? 'var(--kt-primary)' : 'var(--kt-canvas)';
+      hkBtn.style.color = isRec ? '#ffffff' : (z.hotkey ? 'var(--kt-ink)' : 'var(--kt-ink-48)');
+      hkBtn.style.borderColor = isRec ? 'var(--kt-primary)' : 'var(--kt-hairline)';
+      document.getElementById('editZoneDragSwitch').setAttribute('aria-checked', String(z.enableDragSnap));
+    }
+
+    document.getElementById('refMonitorSelect').addEventListener('change', (e) => { state.refMonitor = e.target.value; renderCustomPreview(); });
+    function bindZoneField(id, prop, isNum) {
+      document.getElementById(id).addEventListener('input', (e) => {
+        const z = state.customZones.find(x => x.id === state.selectedZoneId); if (!z) return;
+        z[prop] = isNum ? (Number(e.target.value) || 0) : e.target.value; flashSaved(); renderCustomZones();
+      });
+    }
+    bindZoneField('editZoneName', 'name', false); bindZoneField('editZoneX', 'x', true); bindZoneField('editZoneY', 'y', true); bindZoneField('editZoneW', 'width', true); bindZoneField('editZoneH', 'height', true);
+
+    function switchZoneUnit(nextUnit) {
+      const z = state.customZones.find(x => x.id === state.selectedZoneId); if (!z || z.unit === nextUnit) return;
+      const mon = MONITORS[state.refMonitor];
+      if (nextUnit === 'Dip') { z.x = roundAway(mon.dipW * z.x / 100); z.y = roundAway(mon.dipH * z.y / 100); z.width = Math.max(120, roundAway(mon.dipW * z.width / 100)); z.height = Math.max(120, roundAway(mon.dipH * z.height / 100)); }
+      else { z.x = Math.max(0, Math.min(95, roundAway((z.x / mon.dipW) * 100))); z.y = Math.max(0, Math.min(95, roundAway((z.y / mon.dipH) * 100))); z.width = Math.max(5, Math.min(100 - z.x, roundAway((z.width / mon.dipW) * 100))); z.height = Math.max(5, Math.min(100 - z.y, roundAway((z.height / mon.dipH) * 100))); }
+      z.unit = nextUnit; flashSaved(); renderCustomZones();
+    }
+    document.getElementById('unitPctBtn').addEventListener('click', () => switchZoneUnit('Percentage'));
+    document.getElementById('unitDipBtn').addEventListener('click', () => switchZoneUnit('Dip'));
+    document.getElementById('editZoneHotkeyBtn').addEventListener('click', () => { state.recordingTarget = { type: 'custom', id: state.selectedZoneId }; document.getElementById('customHotkeyMsg').classList.add('hidden'); renderCustomEditor(); });
+    document.getElementById('clearZoneHotkeyBtn').addEventListener('click', () => { const z = state.customZones.find(x => x.id === state.selectedZoneId); if (z) z.hotkey = null; flashSaved(); renderCustomZones(); });
+    document.getElementById('editZoneDragSwitch').addEventListener('click', () => { const z = state.customZones.find(x => x.id === state.selectedZoneId); if (z) z.enableDragSnap = !z.enableDragSnap; flashSaved(); renderCustomZones(); });
+    document.getElementById('duplicateZoneBtn').addEventListener('click', () => { const z = state.customZones.find(x => x.id === state.selectedZoneId); if (!z) return; const c = { ...z, id: 'z' + Date.now(), name: `${z.name} 복사본`, hotkey: null }; state.customZones.push(c); state.selectedZoneId = c.id; flashSaved(); renderCustomZones(); });
+    document.getElementById('deleteZoneBtn').addEventListener('click', deleteSelectedZone);
+
+    document.getElementById('addZoneBtn').addEventListener('click', () => {
+      const id = 'z' + Date.now();
+      state.customZones.push({
+        id, name: `새 영역 ${state.customZones.length + 1}`,
+        unit: 'Percentage', x: 20, y: 15, width: 60, height: 70, enableDragSnap: true, hotkey: null
+      });
+      state.selectedZoneId = id;
+      flashSaved();
+      renderCustomZones();
+    });
+
+    // Tab 3 & Tray Sync ('일반 모드' / '관리자 모드' + synced Snap switches)
+    function syncGeneralUI() {
+      document.getElementById('generalDragSwitch').setAttribute('aria-checked', String(state.enableDragSnapBeta));
+      document.getElementById('trayDragSwitch').setAttribute('aria-checked', String(state.enableDragSnapBeta));
+      document.getElementById('sidebarDragSwitch').setAttribute('aria-checked', String(state.enableDragSnapBeta));
+
+      const modeText = state.isAdmin ? '관리자 모드' : '일반 모드';
+      const sbPriv = document.getElementById('sidebarPrivBadge');
+      sbPriv.textContent = modeText;
+      sbPriv.style.backgroundColor = state.isAdmin ? 'var(--kt-primary-tint)' : 'var(--kt-chip-bg)';
+      sbPriv.style.color = state.isAdmin ? 'var(--kt-primary)' : 'var(--kt-ink)';
+      document.getElementById('generalPrivStatus').textContent = `${modeText}로 실행 중`;
+      document.getElementById('trayPrivTag').textContent = modeText;
+      document.getElementById('toggleAdminPrivBtn').textContent = state.isAdmin ? '일반 모드로 돌아가기 (시뮬)' : '관리자 모드로 재시작';
+
+      document.getElementById('simPortableBtn').style.backgroundColor = !state.isProtectedPath ? 'var(--kt-primary)' : 'transparent';
+      document.getElementById('simPortableBtn').style.color = !state.isProtectedPath ? '#ffffff' : 'var(--kt-ink-48)';
+      document.getElementById('simProtectedBtn').style.backgroundColor = state.isProtectedPath ? 'var(--kt-primary)' : 'transparent';
+      document.getElementById('simProtectedBtn').style.color = state.isProtectedPath ? '#ffffff' : 'var(--kt-ink-48)';
+      document.getElementById('installPathNote').textContent = state.isProtectedPath
+        ? 'Program Files 보호 폴더 — 관리자 모드 자동 시작을 사용할 수 있습니다.'
+        : '일반 폴더 실행 중 — 보안상 관리자 자동 시작은 Program Files 설치 시에만 활성화됩니다.';
+
+      const adminRadio = document.getElementById('adminStartupRadio');
+      const adminLabel = document.getElementById('adminStartupLabel');
+      adminRadio.disabled = !state.isProtectedPath;
+      adminLabel.classList.toggle('opacity-55', !state.isProtectedPath);
+      adminLabel.classList.toggle('cursor-not-allowed', !state.isProtectedPath);
+      adminLabel.classList.toggle('cursor-pointer', state.isProtectedPath);
+      if (!state.isProtectedPath && adminRadio.checked) document.querySelector('input[name="startupMode"][value="None"]').checked = true;
+
+      document.querySelectorAll('.startup-opt').forEach(lbl => {
+        const checked = lbl.querySelector('input').checked;
+        lbl.style.borderColor = checked ? 'var(--kt-primary)' : 'var(--kt-hairline)';
+        lbl.style.backgroundColor = checked ? 'var(--kt-primary-tint)' : 'var(--kt-canvas)';
+      });
+    }
+    document.getElementById('generalDragSwitch').addEventListener('click', () => { state.enableDragSnapBeta = !state.enableDragSnapBeta; syncGeneralUI(); if (state.enableDragSnapBeta) openModal('powerToysModal'); });
+    document.getElementById('trayDragSwitch').addEventListener('click', () => { state.enableDragSnapBeta = !state.enableDragSnapBeta; syncGeneralUI(); });
+    document.getElementById('sidebarDragSwitch').addEventListener('click', () => { state.enableDragSnapBeta = !state.enableDragSnapBeta; syncGeneralUI(); });
+    document.getElementById('simPortableBtn').addEventListener('click', () => { state.isProtectedPath = false; syncGeneralUI(); });
+    document.getElementById('simProtectedBtn').addEventListener('click', () => { state.isProtectedPath = true; syncGeneralUI(); });
+    document.getElementById('toggleAdminPrivBtn').addEventListener('click', () => { state.isAdmin = !state.isAdmin; syncGeneralUI(); });
+    document.querySelectorAll('input[name="startupMode"]').forEach(r => r.addEventListener('change', syncGeneralUI));
+
+    // Snap Simulator
+    const sim = { dragging: false, shiftKeyDown: false, shiftSimulated: false, escaped: false, offsetX: 0, offsetY: 0, startStyle: null, hitZoneId: null };
+    const simDesktop = document.getElementById('simDesktop'), simWindow = document.getElementById('simWindow'), simOverlay = document.getElementById('simOverlayLayer');
+    function strictlyContains(b, a) { return b.left <= a.left && b.top <= a.top && b.right >= a.right && b.bottom >= a.bottom && !(b.left === a.left && b.top === a.top && b.right === a.right && b.bottom === a.bottom); }
+    function resolveHitZone(cx, cy, mon) {
+      const cands = state.customZones.map((z, order) => ({ z, order, rect: computeZonePixelRect(z, mon) })).filter(c => c.z.enableDragSnap && cx >= c.rect.left && cx < c.rect.right && cy >= c.rect.top && cy < c.rect.bottom);
+      if (!cands.length) return { hit: null, reason: '영역 밖 (놓으면 원래 위치 유지)' };
+      const inner = cands.filter(b => !cands.some(a => strictlyContains(b.rect, a.rect)));
+      const nested = inner.length < cands.length;
+      inner.sort((a, b) => a.order - b.order);
+      const w = inner[0];
+      return { hit: w, reason: cands.length === 1 ? `선택 예정: #${w.order + 1} ${w.z.name}` : nested ? `겹침 → #${w.order + 1} ${w.z.name} (내부 영역 우선)` : `겹침 → #${w.order + 1} ${w.z.name} (우선 영역 순서 #${w.order + 1})` };
+    }
+    function renderSimOverlay() {
+      const mon = MONITORS[state.refMonitor];
+      const active = state.customZones.map((z, order) => ({ z, order, rect: computeZonePixelRect(z, mon) })).filter(c => c.z.enableDragSnap);
+      simOverlay.innerHTML = active.map(({ z, order, rect }) => {
+        const hit = sim.hitZoneId === z.id;
+        return `<div class="absolute rounded-[10px] flex items-center justify-center p-2 transition-colors duration-75"
+          style="left:${(rect.left / mon.physW) * 100}%; top:${(rect.top / mon.physH) * 100}%; width:${(rect.width / mon.physW) * 100}%; height:${(rect.height / mon.physH) * 100}%;
+            background-color: ${hit ? 'var(--kt-primary-tint-strong)' : 'var(--kt-primary-tint)'}; border: ${hit ? '2.5px solid var(--kt-primary)' : '1.5px dashed var(--kt-primary)'};">
+          <span class="px-2.5 py-1 rounded-[8px] text-xs font-semibold" style="background-color: ${hit ? 'var(--kt-primary)' : 'var(--kt-canvas)'}; color: ${hit ? '#ffffff' : 'var(--kt-primary)'};">#${order + 1} ${z.name}</span>
+        </div>`;
+      }).join('');
+      simOverlay.style.opacity = (sim.dragging && !sim.escaped && (sim.shiftKeyDown || sim.shiftSimulated) && state.enableDragSnapBeta && active.length > 0) ? '1' : '0';
+    }
+    document.getElementById('simWindowTitlebar').addEventListener('pointerdown', (e) => {
+      const r = simWindow.getBoundingClientRect();
+      sim.dragging = true; sim.escaped = false; sim.offsetX = e.clientX - r.left; sim.offsetY = e.clientY - r.top;
+      sim.startStyle = { left: simWindow.style.left, top: simWindow.style.top, width: simWindow.style.width, height: simWindow.style.height };
+      simWindow.setPointerCapture(e.pointerId);
+      document.getElementById('simStatusText').textContent = '드래그 중 — Shift를 누르면 지정 영역이 표시됩니다 (Esc 취소).';
+      renderSimOverlay();
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!sim.dragging) return;
+      const dr = simDesktop.getBoundingClientRect(), wh = dr.height * 0.93;
+      simWindow.style.left = `${Math.max(-10, Math.min(90, ((e.clientX - dr.left - sim.offsetX) / dr.width) * 100))}%`;
+      simWindow.style.top = `${Math.max(0, Math.min(82, ((e.clientY - dr.top - sim.offsetY) / dr.height) * 100))}%`;
+      if ((sim.shiftKeyDown || sim.shiftSimulated) && !sim.escaped && state.enableDragSnapBeta) {
+        const mon = MONITORS[state.refMonitor];
+        const { hit, reason } = resolveHitZone(((e.clientX - dr.left) / dr.width) * mon.physW, ((e.clientY - dr.top) / wh) * mon.physH, mon);
+        sim.hitZoneId = hit ? hit.z.id : null; document.getElementById('simStatusText').textContent = reason;
+      } else sim.hitZoneId = null;
+      renderSimOverlay();
+    });
+    window.addEventListener('pointerup', () => {
+      if (!sim.dragging) return;
+      const mon = MONITORS[state.refMonitor];
+      if (!sim.escaped && (sim.shiftKeyDown || sim.shiftSimulated) && sim.hitZoneId && state.enableDragSnapBeta) {
+        const z = state.customZones.find(x => x.id === sim.hitZoneId);
+        if (z) {
+          const r = computeZonePixelRect(z, mon);
+          simWindow.style.left = `${(r.left / mon.physW) * 100}%`; simWindow.style.top = `${(r.top / mon.physH) * 93}%`;
+          simWindow.style.width = `${(r.width / mon.physW) * 100}%`; simWindow.style.height = `${(r.height / mon.physH) * 93}%`;
+          document.getElementById('simWindowCoords').textContent = `스냅 완료: "${z.name}" (${r.width}×${r.height} px)`;
+          document.getElementById('simStatusText').textContent = `"${z.name}" 영역으로 배치되었습니다.`;
+        }
+      } else if (sim.escaped) { Object.assign(simWindow.style, sim.startStyle); document.getElementById('simStatusText').textContent = 'Esc로 취소되어 원래 위치로 돌아왔습니다.'; }
+      else document.getElementById('simStatusText').textContent = '스냅 없이 일반 이동 완료.';
+      sim.dragging = false; sim.hitZoneId = null; renderSimOverlay();
+    });
+    window.addEventListener('keydown', (e) => { if (state.recordingTarget) return; if (e.key === 'Shift') { sim.shiftKeyDown = true; renderSimOverlay(); } if (e.key === 'Escape' && sim.dragging) { sim.escaped = true; sim.hitZoneId = null; document.getElementById('simStatusText').textContent = 'Esc 감지 — 스냅 취소됨'; renderSimOverlay(); } });
+    window.addEventListener('keyup', (e) => { if (e.key === 'Shift') { sim.shiftKeyDown = false; renderSimOverlay(); } });
+    const simShiftBtn = document.getElementById('simShiftHoldBtn');
+    simShiftBtn.addEventListener('click', () => { sim.shiftSimulated = !sim.shiftSimulated; simShiftBtn.textContent = `Shift 유지 시뮬레이션: ${sim.shiftSimulated ? 'ON' : 'OFF'}`; simShiftBtn.style.backgroundColor = sim.shiftSimulated ? 'var(--kt-primary)' : 'var(--kt-canvas)'; simShiftBtn.style.color = sim.shiftSimulated ? '#ffffff' : 'var(--kt-primary)'; renderSimOverlay(); });
+    document.getElementById('resetSampleWinBtn').addEventListener('click', () => { simWindow.style.left = '8%'; simWindow.style.top = '10%'; simWindow.style.width = '38%'; simWindow.style.height = '48%'; document.getElementById('simWindowCoords').textContent = '위치: 8%, 10% · 크기: 38% × 48%'; });
+
+    // Tray & Modals
+    const trayPopup = document.getElementById('trayPopup');
+    document.getElementById('trayIconTrigger').addEventListener('click', (e) => { e.stopPropagation(); trayPopup.classList.toggle('hidden'); });
+    document.getElementById('trayScene').addEventListener('click', (e) => { if (!trayPopup.contains(e.target) && !e.target.closest('#trayIconTrigger')) trayPopup.classList.add('hidden'); });
+    document.getElementById('trayOpenSettings').addEventListener('click', () => { state.activeSurface = 'settings'; renderSurfaceTabs(); });
+    document.getElementById('trayExit').addEventListener('click', () => trayPopup.classList.add('hidden'));
+
+    function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+    document.getElementById('openPowerToysBtn').addEventListener('click', () => openModal('powerToysModal'));
+    document.getElementById('triggerPowerToysFromGeneral').addEventListener('click', () => openModal('powerToysModal'));
+    document.getElementById('ptDisableDragBtn').addEventListener('click', () => { state.enableDragSnapBeta = false; syncGeneralUI(); closeModal('powerToysModal'); });
+    document.getElementById('ptContinueBtn').addEventListener('click', () => closeModal('powerToysModal'));
+    document.getElementById('openRecoveryBtn').addEventListener('click', () => openModal('recoveryModal'));
+    document.getElementById('recDefaultBtn').addEventListener('click', () => closeModal('recoveryModal'));
+    document.getElementById('recRestoreBtn').addEventListener('click', () => closeModal('recoveryModal'));
+    ['powerToysModal', 'recoveryModal'].forEach(id => document.getElementById(id).addEventListener('click', (e) => { if (e.target.id === id) closeModal(id); }));
+
+    renderSurfaceTabs(); renderNavTabs(); renderSplitPresets(); renderCustomZones(); syncGeneralUI();
+  </script>
+</body>
+</html>
