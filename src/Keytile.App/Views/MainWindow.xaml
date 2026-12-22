@@ -285,7 +285,6 @@
                                               Margin="0,0,6,0"
                                               VerticalAlignment="Center"
                                               ToolTip="클릭: 프로필 전환 및 추가 · 더블클릭: 이름 변경"
-                                              PreviewMouseLeftButtonDown="OnProfileComboPreviewMouseDown"
                                               SelectionChanged="OnProfileSelectionChanged" />
 
                                     <TextBox x:Name="ProfileRenameBox"
@@ -465,7 +464,6 @@
                                           VerticalAlignment="Center"
                                           DisplayMemberPath="DisplayText"
                                           ToolTip="클릭: 레이아웃 전환 및 추가 · 더블클릭: 이름 변경"
-                                          PreviewMouseLeftButtonDown="OnLayoutComboPreviewMouseDown"
                                           SelectionChanged="OnLayoutSelectionChanged" />
 
                                 <TextBox x:Name="LayoutRenameBox"

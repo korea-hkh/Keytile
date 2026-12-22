@@ -42,7 +42,8 @@ Compress-Archive -Path (Join-Path $outDir "*") -DestinationPath $zipPath -Compre
 Write-Host "[3/3] Checking Inno Setup compiler (ISCC.exe)..." -ForegroundColor Cyan
 $isccCandidates = @(
     "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
-    "${env:ProgramFiles}\Inno Setup 6\ISCC.exe"
+    "${env:ProgramFiles}\Inno Setup 6\ISCC.exe",
+    "${env:LOCALAPPDATA}\Programs\Inno Setup 6\ISCC.exe"
 )
 $iscc = $isccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 

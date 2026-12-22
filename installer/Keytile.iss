@@ -47,7 +47,7 @@ Name: "{autoprograms}\Keytile"; Filename: "{app}\Keytile.exe"
 Name: "{autodesktop}\Keytile"; Filename: "{app}\Keytile.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Keytile.exe"; Description: "{cm:LaunchProgram,Keytile}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Keytile.exe"; Description: "{cm:LaunchProgram,Keytile}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [UninstallRun]
 ; Remove both HKCU\Run and Keytile_AutoStart Task Scheduler entries before removing files

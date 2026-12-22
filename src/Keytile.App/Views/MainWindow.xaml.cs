@@ -61,8 +61,13 @@ public partial class MainWindow : Window
     private ZoneCoordinates _previewDragInitialCoords;
     private SplitPresetId? _previewDragInitialPresetHint;
     private bool _previewDragMutated;
+    private const long ComboDoubleClickThresholdMs = 450;
     private bool _profileRenameCancelling;
     private bool _layoutRenameCancelling;
+    private long _lastProfileComboClickTick;
+    private long _lastLayoutComboClickTick;
+    private long _profileRenameStartedTick;
+    private long _layoutRenameStartedTick;
 
     public MainWindow(AppController controller)
     {
@@ -97,6 +102,16 @@ public partial class MainWindow : Window
                     excludeLayoutSwitchId: GetActiveLayout().Id));
         LayoutSwitchHotkeyRecorder.HotkeyChanged += OnLayoutSwitchHotkeyChanged;
         LayoutSwitchHotkeyRecorder.ValidationFeedback += OnZoneValidationFeedback;
+
+        // Register with handledEventsToo: true because WPF ComboBox's class handler handles the 2nd click when closing its popup!
+        ProfileCombo.AddHandler(
+            UIElement.PreviewMouseLeftButtonDownEvent,
+            new MouseButtonEventHandler(OnProfileComboPreviewMouseDown),
+            handledEventsToo: true);
+        LayoutCombo.AddHandler(
+            UIElement.PreviewMouseLeftButtonDownEvent,
+            new MouseButtonEventHandler(OnLayoutComboPreviewMouseDown),
+            handledEventsToo: true);
 
         TemplateCombo.ItemsSource = TemplateDropdownItems;
         BuildSplitPresetGroups();
@@ -714,24 +729,67 @@ public partial class MainWindow : Window
         }
     }
 
+    private static bool IsClickOnComboBoxHeader(ComboBox combo, MouseButtonEventArgs e)
+    {
+        var cur = e.OriginalSource as DependencyObject;
+        while (cur is not null)
+        {
+            if (cur is ComboBoxItem)
+                return false;
+            if (ReferenceEquals(cur, combo))
+                break;
+
+            cur = cur is Visual
+                ? VisualTreeHelper.GetParent(cur)
+                : LogicalTreeHelper.GetParent(cur);
+        }
+
+        var pos = e.GetPosition(combo);
+        return pos.X >= 0 && pos.X <= combo.ActualWidth &&
+               pos.Y >= 0 && pos.Y <= combo.ActualHeight;
+    }
+
+    private static bool TryDetectComboHeaderDoubleClick(ComboBox combo, MouseButtonEventArgs e, ref long lastClickTick)
+    {
+        if (!IsClickOnComboBoxHeader(combo, e))
+        {
+            lastClickTick = 0;
+            return false;
+        }
+
+        long now = Environment.TickCount64;
+        if (e.ClickCount >= 2 || (lastClickTick > 0 && now - lastClickTick <= ComboDoubleClickThresholdMs))
+        {
+            lastClickTick = 0;
+            e.Handled = true;
+            combo.IsDropDownOpen = false;
+            Mouse.Capture(null);
+            return true;
+        }
+
+        // Only arm double-click timer on the initial open click, not on a slow closing click
+        lastClickTick = (!e.Handled && !combo.IsDropDownOpen) ? now : 0;
+        return false;
+    }
+
     private void OnProfileComboPreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ClickCount == 2)
+        if (TryDetectComboHeaderDoubleClick(ProfileCombo, e, ref _lastProfileComboClickTick))
         {
-            e.Handled = true;
-            ProfileCombo.IsDropDownOpen = false;
-            BeginProfileRename();
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, BeginProfileRename);
         }
     }
 
     private void BeginProfileRename()
     {
         _profileRenameCancelling = false;
+        _profileRenameStartedTick = Environment.TickCount64;
         var active = _controller.ConfigService.Current.GetActiveProfile();
         ProfileRenameBox.Text = active.Name;
         ProfileCombo.Visibility = Visibility.Collapsed;
         ProfileRenameBox.Visibility = Visibility.Visible;
         ProfileRenameBox.Focus();
+        Keyboard.Focus(ProfileRenameBox);
         ProfileRenameBox.SelectAll();
     }
 
@@ -769,6 +827,21 @@ public partial class MainWindow : Window
 
     private void OnProfileRenameBoxLostFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
+        if (ProfileRenameBox.Visibility != Visibility.Visible)
+            return;
+        if (Environment.TickCount64 - _profileRenameStartedTick < 120)
+        {
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () =>
+            {
+                if (ProfileRenameBox.Visibility == Visibility.Visible)
+                {
+                    ProfileRenameBox.Focus();
+                    Keyboard.Focus(ProfileRenameBox);
+                    ProfileRenameBox.SelectAll();
+                }
+            });
+            return;
+        }
         if (_profileRenameCancelling)
         {
             _profileRenameCancelling = false;
@@ -1093,23 +1166,23 @@ public partial class MainWindow : Window
 
     private void OnLayoutComboPreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ClickCount == 2)
+        if (TryDetectComboHeaderDoubleClick(LayoutCombo, e, ref _lastLayoutComboClickTick))
         {
-            e.Handled = true;
-            LayoutCombo.IsDropDownOpen = false;
-            BeginLayoutRename();
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, BeginLayoutRename);
         }
     }
 
     private void BeginLayoutRename()
     {
         _layoutRenameCancelling = false;
+        _layoutRenameStartedTick = Environment.TickCount64;
         var active = GetActiveLayout();
 
         LayoutRenameBox.Text = active.Name;
         LayoutCombo.Visibility = Visibility.Collapsed;
         LayoutRenameBox.Visibility = Visibility.Visible;
         LayoutRenameBox.Focus();
+        Keyboard.Focus(LayoutRenameBox);
         LayoutRenameBox.SelectAll();
     }
 
@@ -1147,6 +1220,21 @@ public partial class MainWindow : Window
 
     private void OnLayoutRenameBoxLostFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
+        if (LayoutRenameBox.Visibility != Visibility.Visible)
+            return;
+        if (Environment.TickCount64 - _layoutRenameStartedTick < 120)
+        {
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () =>
+            {
+                if (LayoutRenameBox.Visibility == Visibility.Visible)
+                {
+                    LayoutRenameBox.Focus();
+                    Keyboard.Focus(LayoutRenameBox);
+                    LayoutRenameBox.SelectAll();
+                }
+            });
+            return;
+        }
         if (_layoutRenameCancelling)
         {
             _layoutRenameCancelling = false;
@@ -1368,6 +1456,21 @@ public partial class MainWindow : Window
 
         card.PreviewMouseLeftButtonDown += (s, e) =>
         {
+            if (e.ClickCount == 2)
+            {
+                e.Handled = true;
+                _dragCandidateZoneId = null;
+                if (!string.Equals(_selectedZoneId, zone.Id, StringComparison.Ordinal))
+                {
+                    _selectedZoneId = zone.Id;
+                    SyncAllUiFromState();
+                }
+                ZoneNameBox.Focus();
+                Keyboard.Focus(ZoneNameBox);
+                ZoneNameBox.SelectAll();
+                return;
+            }
+
             _dragStartPoint = e.GetPosition(null);
             _dragCandidateZoneId = zone.Id;
             if (!string.Equals(_selectedZoneId, zone.Id, StringComparison.Ordinal))
