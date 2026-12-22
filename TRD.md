@@ -183,7 +183,7 @@ flowchart TD
 - **양방향 User-SID ACL IPC:** `Local\Keytile_SingleInstance_Mutex_v1` 및 `Local\Keytile_ShowSettings_Event_v1` 모두에 현재 사용자 SID 권한 부여.
 - **안전한 UAC 승격 재시작:** `Process.Start(runas, "--wait-pid <pid> --show-settings")` 성공 확인 후에만 기존 프로세스 `FlushSync()` 및 종료.
 - **보호 경로 검증 + Task Scheduler 2.0 COM API:** `Program Files` 하위 비쓰기 ACL 경로에서만 `AdminTaskScheduler`(`RunLevel = HighestAvailable`) 허용, 메모리 XML 문자열로 직접 등록·삭제.
-- **전용 인스톨러 (`installer/Keytile.iss` & `scripts/publish-release.ps1`):** `Program Files\Keytile` 설치, `AppMutex` 검사, `[UninstallRun]`에서 `Keytile.exe --cleanup-all-startup` 자동 실행.
+- **전용 인스톨러 (`installer/Keytile.iss` & `scripts/publish-release.ps1`):** `Program Files\Keytile` 설치, `AppMutex` 검사, `[Run]`에 `runasoriginaluser` 적용(설치 직후 일반 사용자 권한으로 실행), `[UninstallRun]`에서 `Keytile.exe --cleanup-all-startup` 자동 실행. `publish-release.ps1`은 `Program Files (x86)`·`Program Files`·`%LocalAppData%\Programs` 경로의 Inno Setup 6(`ISCC.exe`)을 자동 탐지해 포터블 ZIP과 설치 `.exe`를 일괄 생성(`-SelfContained` 지원).
 
 ---
 
@@ -201,7 +201,7 @@ flowchart TD
 
 | PoC ID | 검증 대상 및 시나리오 | 통과 기준 (Go) | v1.3 실측 결과 | 판정 |
 | :--- | :--- | :--- | :--- | :---: |
-| **PoC-0** | 설정 창 3회 열기/닫기 후 트레이 유휴 메모리 + `1×1` 사전 워밍 오버레이/스포트라이트 확장 지연 | WS `≤ 80MB`, Private WS `≤ 55MB`, 오버레이 `≤ 50ms` | **WS `31.11 MB`**, **Private WS `31.41 MB`**, 오버레이 **`11~17 ms`**, 스포트라이트 **`14 ms`** | **PASS** |
+| **PoC-0** | 설정 창 3회 열기/닫기 후 트레이 유휴 메모리 + `1×1` 사전 워밍 오버레이/스포트라이트 확장 지연 | WS `≤ 80MB`, Private WS `≤ 55MB`, 오버레이 `≤ 50ms` | **WS `27.29~31.11 MB`**, **Private WS `27.64~31.41 MB`**, 오버레이 **`10~17 ms`**, 스포트라이트 **`14~15 ms`** *(배포본 Self-Contained 기준 WS `27.29 MB`)* | **PASS** |
 | **PoC-1** | 일반/최대화 창 1/3 분할 배치 정밀도, 창별 DWM 인셋 실측, 배치 응답 속도 | 경계 오차 `≤ 1px`, 초기 배치 `≤ 100ms` | 일반 **`5 ms`**, 최대화 복원 **`8 ms`**, DWM `7,0,7,7`, 경계 오차 **`0 px`** | **PASS** |
 | **PoC-2** | 리사이즈 vs 이동(Aero Snap 복원·혼합 DPI·4변 리사이즈·Esc 취소·Toggle/Nearest/Merge) 상태 머신 및 PowerToys 판정 | 오스냅·오탐 `0건`, PowerToys 모드별 분기 정확 | `DragSnapStateMachineTests` + `V12/V13FeaturesTests` + `PowerToysDetectorTests` 전 항목 통과 | **PASS** |
 | **PoC-3** | User-SID ACL Mutex/Event 단일 인스턴스 신호, `TaskbarCreated` UIPI 허용, 포터블 경로 관리자 자동 실행 차단 | 전 항목 100% 통과, 예외 `0건` | 7/7 검사 항목 전부 `true` | **PASS** |
