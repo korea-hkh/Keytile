@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **문서 개정** | Rev 4.0 (v1.3 현행 구현 기준 전면 현행화) |
 | **최종 수정일** | 2026-12-22 |
-| **현재 구현 버전** | **Keytile v1.3.0** (`schemaVersion: 3`) |
+| **현재 구현 버전** | **Keytile v1.3.1** (`schemaVersion: 3`) |
 | **대응 기술/UI 문서** | [TRD.md](TRD.md) (Rev 4.0), [UI_SPEC.md](UI_SPEC.md) (Rev 2.0) |
 | **지원 정책 (QA 범위)** | **Windows 11 x64** (현재 Microsoft 공식 지원 버전 — 기준 시점 25H2 이상에서 공식 QA 검증). 이전 Windows 11 빌드, Windows 10, ARM64는 Best-Effort(미보증). |
 | **기술 스택** | C# / .NET 10 (`net10.0-windows`, WPF + Win32 P/Invoke, 앱 본체 외부 NuGet 의존성 없음) |

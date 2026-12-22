@@ -1,17 +1,17 @@
 # Keytile
 
-**Windows 11용 경량 키보드 창 분할 & 지정 영역 스냅 매니저** (`v1.3.0`)
+**Windows 11용 경량 키보드 창 분할 & 지정 영역 스냅 매니저** (`v1.3.1`)
 
 [![Latest Release](https://img.shields.io/github/v/release/korea-hkh/Keytile?label=%EC%B5%9C%EC%8B%A0%20%EB%A6%B4%EB%A6%AC%EC%8A%A4&color=0066CC)](https://github.com/korea-hkh/Keytile/releases/latest)
-[![Download Installer](https://img.shields.io/badge/%EC%84%A4%EC%B9%98%20%ED%8C%8C%EC%9D%BC%20%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-Keytile--Setup--v1.3.0--x64.exe-1B7F46)](https://github.com/korea-hkh/Keytile/releases/download/v1.3.0/Keytile-Setup-v1.3.0-x64.exe)
-[![Download Portable](https://img.shields.io/badge/%ED%8F%AC%ED%84%B0%EB%B8%94%20ZIP%20%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-win--x64-555555)](https://github.com/korea-hkh/Keytile/releases/download/v1.3.0/Keytile-v1.3.0-win-x64-self-contained.zip)
+[![Download Installer](https://img.shields.io/badge/%EC%84%A4%EC%B9%98%20%ED%8C%8C%EC%9D%BC%20%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-Keytile--Setup--v1.3.1--x64.exe-1B7F46)](https://github.com/korea-hkh/Keytile/releases/download/v1.3.1/Keytile-Setup-v1.3.1-x64.exe)
+[![Download Portable](https://img.shields.io/badge/%ED%8F%AC%ED%84%B0%EB%B8%94%20ZIP%20%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-win--x64-555555)](https://github.com/korea-hkh/Keytile/releases/download/v1.3.1/Keytile-v1.3.1-win-x64-self-contained.zip)
 
 **단축키 한 번으로 1/2 · 1/3 · 2/3 · 4분할과 나만의 지정 영역에 창을 정확하게 배치**하고, **`Shift + 드래그` 스냅**으로 가로/세로 멀티 모니터별 레이아웃까지 자유롭게 전환할 수 있는 단일 목적 데스크톱 유틸리티입니다.
 
 > **바로 다운로드 (Windows 11 x64 · .NET 런타임 포함):**
-> - **[설치 파일 다운로드 (`Keytile-Setup-v1.3.0-x64.exe`, 권장)](https://github.com/korea-hkh/Keytile/releases/download/v1.3.0/Keytile-Setup-v1.3.0-x64.exe)**
-> - **[포터블 ZIP 다운로드 (`Keytile-v1.3.0-win-x64-self-contained.zip`)](https://github.com/korea-hkh/Keytile/releases/download/v1.3.0/Keytile-v1.3.0-win-x64-self-contained.zip)**
-> - **[최신 릴리스 페이지 전체 보기](https://github.com/korea-hkh/Keytile/releases/latest)** · **[SHA256SUMS.txt](https://github.com/korea-hkh/Keytile/releases/download/v1.3.0/SHA256SUMS.txt)**
+> - **[설치 파일 다운로드 (`Keytile-Setup-v1.3.1-x64.exe`, 권장)](https://github.com/korea-hkh/Keytile/releases/download/v1.3.1/Keytile-Setup-v1.3.1-x64.exe)**
+> - **[포터블 ZIP 다운로드 (`Keytile-v1.3.1-win-x64-self-contained.zip`)](https://github.com/korea-hkh/Keytile/releases/download/v1.3.1/Keytile-v1.3.1-win-x64-self-contained.zip)**
+> - **[최신 릴리스 페이지 전체 보기](https://github.com/korea-hkh/Keytile/releases/latest)** · **[SHA256SUMS.txt](https://github.com/korea-hkh/Keytile/releases/download/v1.3.1/SHA256SUMS.txt)**
 
 > **핵심 사양:** `.NET 10 (WPF + Win32 P/Invoke)` · 앱 본체 외부 런타임 NuGet 의존성 `0` · 트레이 유휴 메모리 `~27–31 MB` · 배치 응답 `5–8 ms` · 인접 경계 오차 `0 px` · xUnit 자동화 테스트 `114 / 114` 통과
 
@@ -62,11 +62,11 @@
 
 - **지원 환경:** Windows 11 x64 *(Windows 10 / ARM64는 미보증 Best-Effort)*
 - **최신 릴리스 페이지:** [GitHub Releases (Latest)](https://github.com/korea-hkh/Keytile/releases/latest)
-- **권장 설치 방식 — [Keytile-Setup-v1.3.0-x64.exe 다운로드](https://github.com/korea-hkh/Keytile/releases/download/v1.3.0/Keytile-Setup-v1.3.0-x64.exe):**
+- **권장 설치 방식 — [Keytile-Setup-v1.3.1-x64.exe 다운로드](https://github.com/korea-hkh/Keytile/releases/download/v1.3.1/Keytile-Setup-v1.3.1-x64.exe):**
   - `.NET 10` 런타임이 포함된 **Self-Contained** 설치 파일로 별도 런타임 설치가 필요 없습니다.
   - 보호 경로(`C:\Program Files\Keytile`)에 설치되어 **관리자 권한 자동 시작(Task Scheduler)** 옵션을 안전하게 사용할 수 있으며, 설치 직후에는 일반 사용자 권한으로 실행됩니다.
   - 프로그램 제거 시 등록된 자동 시작 항목(`HKCU\Run` 및 작업 스케줄러)을 `--cleanup-all-startup`으로 자동 정리합니다.
-- **포터블 방식 — [Keytile-v1.3.0-win-x64-self-contained.zip 다운로드](https://github.com/korea-hkh/Keytile/releases/download/v1.3.0/Keytile-v1.3.0-win-x64-self-contained.zip):**
+- **포터블 방식 — [Keytile-v1.3.1-win-x64-self-contained.zip 다운로드](https://github.com/korea-hkh/Keytile/releases/download/v1.3.1/Keytile-v1.3.1-win-x64-self-contained.zip):**
   - 압축 해제 후 `Keytile.exe`를 바로 실행합니다. *(보안상 사용자 쓰기 가능 경로에서는 일반 모드 자동 시작만 허용됩니다.)*
 
 ---
@@ -81,11 +81,11 @@ dotnet build Keytile.sln -c Release
 dotnet test Keytile.sln -c Release --no-build
 
 # 2. 자체 포함(Self-Contained) 포터블 ZIP + Inno Setup 설치 파일 + SHA256SUMS.txt 생성 (publish\ 폴더 출력)
-powershell -ExecutionPolicy Bypass -File .\scripts\publish-release.ps1 -SelfContained -Version 1.3.0
+powershell -ExecutionPolicy Bypass -File .\scripts\publish-release.ps1 -SelfContained -Version 1.3.1
 
 # 3. GitHub Releases 자동 배포 (태그 푸시 시 GitHub Actions가 테스트·패키징·업로드 자동 실행)
-git tag v1.3.0
-git push origin v1.3.0
+git tag v1.3.1
+git push origin v1.3.1
 
 # 4. 실측 PoC 검증 리포트 실행 (메모리·오버레이·DWM 배치 정밀도·단일 인스턴스 IPC)
 Start-Process -FilePath .\publish\win-x64\Keytile.exe -ArgumentList @("--poc-verify", "$env:TEMP\keytile-poc.json") -Wait

@@ -70,7 +70,7 @@
                                    Foreground="{DynamicResource InkBrush}"
                                    VerticalAlignment="Center" />
                         <Border Background="{DynamicResource BadgeNeutralBgBrush}" CornerRadius="5" Padding="6,1" Margin="7,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="v1.3" FontSize="12" Foreground="{DynamicResource Ink48Brush}" FontWeight="Medium" />
+                            <TextBlock x:Name="TitleVersionText" Text="v1.3.1" FontSize="12" Foreground="{DynamicResource Ink48Brush}" FontWeight="Medium" />
                         </Border>
                     </StackPanel>
 
@@ -909,21 +909,83 @@
                                   HorizontalScrollBarVisibility="Disabled"
                                   Padding="22,16,22,18">
                         <StackPanel>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,12">
-                                <TextBlock Text="일반 설정"
-                                           FontSize="23"
-                                           FontWeight="SemiBold"
-                                           Foreground="{DynamicResource InkBrush}"
-                                           VerticalAlignment="Center" />
-                                <Border Style="{StaticResource HelpBadgeStyle}" Margin="8,2,0,0">
-                                    <Border.ToolTip>
-                                        <ToolTip>
-                                            <TextBlock Text="스냅 동작 방식, 앱 테마, 창 간격·화면 여백, 제외 앱 목록, 실행 권한 및 설정 백업을 관리합니다." TextWrapping="Wrap" />
-                                        </ToolTip>
-                                    </Border.ToolTip>
-                                    <TextBlock Text="?" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink48Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                            </StackPanel>
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="일반 설정"
+                                               FontSize="23"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource InkBrush}"
+                                               VerticalAlignment="Center" />
+                                    <Border Style="{StaticResource HelpBadgeStyle}" Margin="8,2,0,0">
+                                        <Border.ToolTip>
+                                            <ToolTip>
+                                                <TextBlock Text="스냅 동작 방식, 앱 테마, 창 간격·화면 여백, 제외 앱 목록, 실행 권한, 업데이트 및 설정 백업을 관리합니다." TextWrapping="Wrap" />
+                                            </ToolTip>
+                                        </Border.ToolTip>
+                                        <TextBlock Text="?" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink48Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                </StackPanel>
+
+                                <Button x:Name="SupportDeveloperButton"
+                                        Grid.Column="1"
+                                        Cursor="Hand"
+                                        VerticalAlignment="Center"
+                                        ToolTip="Keytile이 유용했다면 커피 한 잔으로 개발을 응원해 주세요 (ko-fi.com/hankh855)"
+                                        Click="OnSupportDeveloperClick">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="Root"
+                                                    Background="#FF6433"
+                                                    CornerRadius="8"
+                                                    Padding="13,6">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Root" Property="Background" Value="#E85527" />
+                                                </Trigger>
+                                                <Trigger Property="IsPressed" Value="True">
+                                                    <Setter TargetName="Root" Property="Background" Value="#D4491E" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <!-- Full-color porcelain coffee cup icon (white cup + saucer + espresso brown + steam) -->
+                                        <Canvas Width="18" Height="16" Margin="0,0,6,0" VerticalAlignment="Center">
+                                            <!-- Saucer -->
+                                            <Ellipse Canvas.Left="1" Canvas.Top="11.5" Width="13" Height="3.5" Fill="#FFE6DC" />
+                                            <!-- Cup handle -->
+                                            <Path Data="M 12,6.6 H 13.8 A 1.9,1.9 0 0 1 13.8,10.4 H 12"
+                                                  Stroke="#FFFFFF"
+                                                  StrokeThickness="1.6"
+                                                  StrokeStartLineCap="Round"
+                                                  StrokeEndLineCap="Round" />
+                                            <!-- Cup body -->
+                                            <Path Data="M 2.3,5.6 H 12.7 V 9.8 A 3.6,3.6 0 0 1 9.1,13.4 H 5.9 A 3.6,3.6 0 0 1 2.3,9.8 Z"
+                                                  Fill="#FFFFFF" />
+                                            <!-- Coffee surface -->
+                                            <Ellipse Canvas.Left="3.4" Canvas.Top="4.9" Width="8.2" Height="2.6" Fill="#6B3A1E" />
+                                            <!-- Steam wisps -->
+                                            <Path Data="M 5.6,3.6 C 5.6,2.5 6.5,2.4 6.5,1.3 M 8.7,3.6 C 8.7,2.5 9.6,2.4 9.6,1.3"
+                                                  Stroke="#FFF4EF"
+                                                  StrokeThickness="1.25"
+                                                  StrokeStartLineCap="Round"
+                                                  StrokeEndLineCap="Round" />
+                                        </Canvas>
+                                        <TextBlock Text="개발자 응원하기"
+                                                   FontSize="12.5"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#FFFFFF"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
 
                             <!-- Card 1: 스냅 기능 (Shift + 드래그) — auto-collapses sub-options when OFF -->
                             <Border Style="{StaticResource GroupCardStyle}" Padding="13,11" Margin="0,0,0,12">
@@ -1342,7 +1404,7 @@
                                                     Margin="8,0,0,0"
                                                     VerticalAlignment="Center">
                                                 <TextBlock x:Name="UpdateCurrentVersionText"
-                                                           Text="v1.3.0"
+                                                           Text="v1.3.1"
                                                            FontSize="12"
                                                            FontWeight="SemiBold"
                                                            Foreground="{DynamicResource Ink80Brush}" />

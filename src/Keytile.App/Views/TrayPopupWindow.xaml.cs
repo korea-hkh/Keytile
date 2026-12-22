@@ -43,6 +43,7 @@ public partial class TrayPopupWindow : Window
         _switchProfile = switchProfile;
         _exitApp = exitApp;
 
+        TrayVersionText.Text = $"v{Services.UpdateService.FormatVersion(Services.UpdateService.GetCurrentAppVersion())}";
         ModeBadgeText.Text = isElevated ? "관리자 모드" : "일반 모드";
         if (isElevated)
         {

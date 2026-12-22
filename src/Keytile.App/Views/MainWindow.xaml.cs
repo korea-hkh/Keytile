@@ -370,7 +370,9 @@ public partial class MainWindow : Window
                 : _controller.ProtectedPath.Reason;
 
             // Tab 3: Auto-Update (GitHub Releases)
-            UpdateCurrentVersionText.Text = $"v{UpdateService.FormatVersion(_controller.UpdateService.CurrentVersion)}";
+            string currentVerLabel = $"v{UpdateService.FormatVersion(_controller.UpdateService.CurrentVersion)}";
+            TitleVersionText.Text = currentVerLabel;
+            UpdateCurrentVersionText.Text = currentVerLabel;
             AutoUpdateCheckToggle.IsChecked = cfg.General.EnableAutoUpdateCheck;
             SyncUpdateCardUi();
 
@@ -2453,6 +2455,24 @@ public partial class MainWindow : Window
                 CheckUpdatesButton.Content = "다시 확인";
                 CheckUpdatesButton.Style = (Style)FindResource("SecondaryButtonStyle");
                 break;
+        }
+    }
+
+    private const string SupportDeveloperUrl = "https://ko-fi.com/hankh855";
+
+    private void OnSupportDeveloperClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = SupportDeveloperUrl,
+                UseShellExecute = true
+            });
+        }
+        catch
+        {
+            // Ignore browser launch errors.
         }
     }
 
