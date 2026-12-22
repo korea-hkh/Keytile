@@ -16,14 +16,14 @@ public interface ISnapOverlayController
 internal sealed class Win32DragEnvironmentProbe : IDragEnvironmentProbe
 {
     private readonly IMonitorService _monitors;
-    private readonly Func<IReadOnlyList<CustomZone>> _activeZonesProvider;
+    private readonly Func<MonitorSnapshot?, IReadOnlyList<CustomZone>> _activeZonesForMonitorProvider;
 
     public Win32DragEnvironmentProbe(
         IMonitorService monitors,
-        Func<IReadOnlyList<CustomZone>> activeZonesProvider)
+        Func<MonitorSnapshot?, IReadOnlyList<CustomZone>> activeZonesForMonitorProvider)
     {
         _monitors = monitors;
-        _activeZonesProvider = activeZonesProvider;
+        _activeZonesForMonitorProvider = activeZonesForMonitorProvider;
     }
 
     public bool IsLeftMouseButtonDown() =>
@@ -79,7 +79,8 @@ internal sealed class Win32DragEnvironmentProbe : IDragEnvironmentProbe
 
     public MonitorSnapshot? GetMonitorFromPoint(int x, int y) => _monitors.FromPoint(x, y);
     public MonitorSnapshot? GetMonitorFromWindow(nint hwnd) => _monitors.FromWindow(hwnd);
-    public IReadOnlyList<CustomZone> GetActiveSnapZones() => _activeZonesProvider();
+    public IReadOnlyList<CustomZone> GetActiveSnapZones() => _activeZonesForMonitorProvider(null);
+    public IReadOnlyList<CustomZone> GetActiveSnapZones(MonitorSnapshot? monitor) => _activeZonesForMonitorProvider(monitor);
 }
 
 /// <summary>
@@ -110,7 +111,7 @@ public sealed class DragSnapService : IDisposable
         IWindowFilterService windowFilter,
         PlacementDispatcher placementDispatcher,
         ISnapOverlayController overlayController,
-        Func<IReadOnlyList<CustomZone>> activeZonesProvider,
+        Func<MonitorSnapshot?, IReadOnlyList<CustomZone>> activeZonesForMonitorProvider,
         Func<DragSnapOptions>? optionsProvider = null,
         DiagnosticsService? diagnostics = null)
     {
@@ -119,7 +120,7 @@ public sealed class DragSnapService : IDisposable
         _overlayController = overlayController;
         _diagnostics = diagnostics;
 
-        var probe = new Win32DragEnvironmentProbe(monitors, activeZonesProvider);
+        var probe = new Win32DragEnvironmentProbe(monitors, activeZonesForMonitorProvider);
         _stateMachine = new DragSnapStateMachine(SystemClock.Instance, probe, optionsProvider);
 
         _pollTimer = new DispatcherTimer(DispatcherPriority.Render)

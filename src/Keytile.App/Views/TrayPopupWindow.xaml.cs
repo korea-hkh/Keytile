@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
 using Keytile.App.Models;
 
 namespace Keytile.App.Views;
@@ -10,28 +9,37 @@ public partial class TrayPopupWindow : Window
 {
     private readonly Action _openSettings;
     private readonly Action<bool> _setSnapEnabled;
+    private readonly Action<string> _switchLayout;
     private readonly Action<string> _switchProfile;
     private readonly Action _exitApp;
+    private readonly IReadOnlyList<LayoutSet> _layouts;
     private readonly IReadOnlyList<ShortcutProfile> _profiles;
+    private string _activeLayoutId;
     private string _activeProfileId;
     private bool _closing;
 
     public TrayPopupWindow(
         bool isElevated,
         bool isSnapEnabled,
+        IReadOnlyList<LayoutSet> layouts,
+        string activeLayoutId,
         IReadOnlyList<ShortcutProfile> profiles,
         string activeProfileId,
         Action openSettings,
         Action<bool> setSnapEnabled,
+        Action<string> switchLayout,
         Action<string> switchProfile,
         Action exitApp)
     {
         InitializeComponent();
 
+        _layouts = layouts;
+        _activeLayoutId = activeLayoutId;
         _profiles = profiles;
         _activeProfileId = activeProfileId;
         _openSettings = openSettings;
         _setSnapEnabled = setSnapEnabled;
+        _switchLayout = switchLayout;
         _switchProfile = switchProfile;
         _exitApp = exitApp;
 
@@ -44,6 +52,16 @@ public partial class TrayPopupWindow : Window
 
         SnapToggle.IsChecked = isSnapEnabled;
 
+        if (_layouts.Count >= 2)
+        {
+            LayoutSwitchRow.Visibility = Visibility.Visible;
+            UpdateLayoutLabel();
+        }
+        else
+        {
+            LayoutSwitchRow.Visibility = Visibility.Collapsed;
+        }
+
         if (_profiles.Count >= 2)
         {
             ProfileSwitchRow.Visibility = Visibility.Visible;
@@ -51,8 +69,30 @@ public partial class TrayPopupWindow : Window
         }
     }
 
+    private void UpdateLayoutLabel()
+    {
+        if (_layouts.Count == 0) return;
+        var active = _layouts.FirstOrDefault(l => l.Id == _activeLayoutId) ?? _layouts[0];
+        string shortName = active.IsBuiltInTemplate ? LayoutTemplates.GetShortName(active.Id) : active.Name;
+        string text = $"{shortName} ↻";
+
+        if (LayoutSwitchRow.Template?.FindName("ActiveLayoutText", LayoutSwitchRow) is TextBlock tb)
+        {
+            tb.Text = text;
+        }
+        else
+        {
+            LayoutSwitchRow.Loaded += (_, _) =>
+            {
+                if (LayoutSwitchRow.Template?.FindName("ActiveLayoutText", LayoutSwitchRow) is TextBlock loadedTb)
+                    loadedTb.Text = text;
+            };
+        }
+    }
+
     private void UpdateProfileLabel()
     {
+        if (_profiles.Count == 0) return;
         var active = _profiles.FirstOrDefault(p => p.Id == _activeProfileId) ?? _profiles[0];
         if (ProfileSwitchRow.Template?.FindName("ActiveProfileText", ProfileSwitchRow) is TextBlock tb)
         {
@@ -77,7 +117,7 @@ public partial class TrayPopupWindow : Window
         double dipX = cursorPixelX / scaleX;
         double dipY = cursorPixelY / scaleY;
         double popupW = Width;
-        double popupH = ActualHeight > 0 ? ActualHeight : 230;
+        double popupH = ActualHeight > 0 ? ActualHeight : 250;
 
         double targetLeft = dipX - popupW + 16;
         double targetTop = dipY - popupH - 4;
@@ -107,6 +147,24 @@ public partial class TrayPopupWindow : Window
     {
         bool enabled = SnapToggle.IsChecked == true;
         _setSnapEnabled(enabled);
+    }
+
+    private void OnCycleLayoutClick(object sender, RoutedEventArgs e)
+    {
+        if (_layouts.Count < 2) return;
+        int cur = -1;
+        for (int i = 0; i < _layouts.Count; i++)
+        {
+            if (_layouts[i].Id == _activeLayoutId)
+            {
+                cur = i;
+                break;
+            }
+        }
+        var next = _layouts[(cur + 1) % _layouts.Count];
+        _activeLayoutId = next.Id;
+        _switchLayout(next.Id);
+        UpdateLayoutLabel();
     }
 
     private void OnCycleProfileClick(object sender, RoutedEventArgs e)

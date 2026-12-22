@@ -81,7 +81,11 @@ public sealed class ConfigService : IDisposable
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "Keytile");
         _clock = clock ?? SystemClock.Instance;
-        var effectiveMigrations = new List<IConfigMigration> { new ConfigMigrationV1ToV2() };
+        var effectiveMigrations = new List<IConfigMigration>
+        {
+            new ConfigMigrationV1ToV2(),
+            new ConfigMigrationV2ToV3()
+        };
         if (migrations is not null)
             effectiveMigrations.AddRange(migrations);
         _migrationRunner = new ConfigMigrationRunner(effectiveMigrations);

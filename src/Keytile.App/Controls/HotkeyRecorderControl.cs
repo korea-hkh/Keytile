@@ -37,6 +37,13 @@ public sealed class HotkeyRecorderControl : Button
             typeof(HotkeyRecorderControl),
             new PropertyMetadata(false, OnVisualStateChanged));
 
+    public static readonly DependencyProperty ConflictDetailTooltipProperty =
+        DependencyProperty.Register(
+            nameof(ConflictDetailTooltip),
+            typeof(string),
+            typeof(HotkeyRecorderControl),
+            new PropertyMetadata(null, OnVisualStateChanged));
+
     public static readonly DependencyProperty IsRecordingProperty =
         DependencyProperty.Register(
             nameof(IsRecording),
@@ -60,6 +67,12 @@ public sealed class HotkeyRecorderControl : Button
     {
         get => (bool)GetValue(IsExternalConflictProperty);
         set => SetValue(IsExternalConflictProperty, value);
+    }
+
+    public string? ConflictDetailTooltip
+    {
+        get => (string?)GetValue(ConflictDetailTooltipProperty);
+        set => SetValue(ConflictDetailTooltipProperty, value);
     }
 
     public bool IsRecording
@@ -293,7 +306,9 @@ public sealed class HotkeyRecorderControl : Button
             BorderBrush = ResolveBrush("WarnBrush", ConflictBorder);
             Foreground = ResolveBrush("WarnBrush", ConflictBorder);
             FontWeight = FontWeights.SemiBold;
-            ToolTip = "다른 프로그램이 이미 이 단축키를 사용 중입니다. 클릭하여 다른 조합으로 변경해 주세요.";
+            ToolTip = !string.IsNullOrWhiteSpace(ConflictDetailTooltip)
+                ? ConflictDetailTooltip
+                : "다른 프로그램이 이미 이 단축키를 사용 중입니다. 클릭하여 다른 조합으로 변경해 주세요.";
             return;
         }
 

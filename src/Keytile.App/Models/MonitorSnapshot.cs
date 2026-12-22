@@ -16,9 +16,14 @@ public sealed record MonitorSnapshot(
     public double ScaleX => (DpiX == 0 ? 96.0 : DpiX) / 96.0;
     public double ScaleY => (DpiY == 0 ? 96.0 : DpiY) / 96.0;
     public int ScalePercent => (int)Math.Round(ScaleX * 100.0, MidpointRounding.AwayFromZero);
+    public bool IsPortrait => MonitorBounds.Height > MonitorBounds.Width;
+    public string OrientationLabel => IsPortrait ? "세로" : "가로";
 
     public string DisplayLabel =>
         $"모니터 {Index + 1} · {MonitorBounds.Width}×{MonitorBounds.Height} ({ScalePercent}%)";
+
+    public string DisplayLabelWithOrientation =>
+        $"모니터 {Index + 1} · {MonitorBounds.Width}×{MonitorBounds.Height} ({OrientationLabel})";
 
     public string ShortResolutionLabel =>
         $"{MonitorBounds.Width}×{MonitorBounds.Height} ({ScalePercent}%)";

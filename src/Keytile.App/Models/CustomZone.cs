@@ -28,7 +28,19 @@ public sealed class CustomZone
     public string AccentColor { get; set; } = DefaultAccentColor;
     public HotkeyBinding? Hotkey { get; set; }
 
-    public CustomZone Clone(string? newId = null, string? newName = null, bool clearHotkey = false) => new()
+    /// <summary>
+    /// Optional exact integer-fraction binding for split templates (v1.3).
+    /// When set, LayoutMath delegates directly to ComputeSplitRect for 0px adjacent gaps &amp; WindowGapPx support.
+    /// Automatically cleared to null when the user manually moves, resizes, or edits X/Y/Width/Height/Unit.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SplitPresetId? TemplateSplitPresetId { get; set; }
+
+    public CustomZone Clone(
+        string? newId = null,
+        string? newName = null,
+        bool clearHotkey = false,
+        bool clearTemplateSplitBinding = false) => new()
     {
         Id = newId ?? Id,
         Name = newName ?? Name,
@@ -40,6 +52,7 @@ public sealed class CustomZone
         Height = Height,
         EnableDragSnap = EnableDragSnap,
         AccentColor = AccentColor,
+        TemplateSplitPresetId = clearTemplateSplitBinding ? null : TemplateSplitPresetId,
         Hotkey = clearHotkey || Hotkey is null
             ? null
             : new HotkeyBinding(Hotkey.Modifiers, Hotkey.VirtualKey, Hotkey.KeyName)

@@ -17,9 +17,10 @@ public readonly record struct DragSnapOptions(
     SnapActivationMode Mode,
     bool SnapToNearestZone,
     bool EnableAdjacentZoneMerge,
-    int ScreenMarginDip = 0)
+    int ScreenMarginDip = 0,
+    int WindowGapDip = 0)
 {
-    public static DragSnapOptions Default => new(SnapActivationMode.HoldShift, false, true, 0);
+    public static DragSnapOptions Default => new(SnapActivationMode.HoldShift, false, true, 0, 0);
 }
 
 public interface IDragEnvironmentProbe
@@ -34,6 +35,7 @@ public interface IDragEnvironmentProbe
     MonitorSnapshot? GetMonitorFromPoint(int x, int y);
     MonitorSnapshot? GetMonitorFromWindow(nint hwnd);
     IReadOnlyList<CustomZone> GetActiveSnapZones();
+    IReadOnlyList<CustomZone> GetActiveSnapZones(MonitorSnapshot? monitor) => GetActiveSnapZones();
 }
 
 public enum DragSnapPhase
@@ -272,12 +274,12 @@ public sealed class DragSnapStateMachine
             return CurrentOverlay;
         }
 
-        var activeZones = _probe.GetActiveSnapZones();
+        var activeZones = _probe.GetActiveSnapZones(cursorMonitor);
         var projected = new List<(CustomZone Zone, PixelRect Rect)>(activeZones.Count);
         foreach (var zone in activeZones)
         {
             if (!zone.EnableDragSnap) continue;
-            var computed = LayoutMath.ComputeCustomZoneRect(cursorMonitor, zone, options.ScreenMarginDip);
+            var computed = LayoutMath.ComputeCustomZoneRect(cursorMonitor, zone, options.ScreenMarginDip, options.WindowGapDip);
             projected.Add((zone, computed.Rect));
         }
 

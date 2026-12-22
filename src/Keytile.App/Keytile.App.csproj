@@ -13,7 +13,7 @@
     <StartupObject>Keytile.App.Program</StartupObject>
     <AssemblyName>Keytile</AssemblyName>
     <RootNamespace>Keytile.App</RootNamespace>
-    <Version>1.2.1</Version>
+    <Version>1.3.0</Version>
     <Product>Keytile</Product>
     <Description>Lightweight Windows keyboard tiling and designated-area snap manager</Description>
   </PropertyGroup>

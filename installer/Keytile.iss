@@ -1,9 +1,9 @@
-; Keytile v1.2 Dedicated Windows x64 Installer (Inno Setup 6)
+; Keytile v1.3 Dedicated Windows x64 Installer (Inno Setup 6)
 ; Installs to Program Files (protected ACL path) so Admin Task Scheduler auto-start is unlocked.
 ; Automatically runs `Keytile.exe --cleanup-all-startup` during uninstall to leave zero startup leftovers.
 
 #ifndef AppVersion
-  #define AppVersion "1.2.1"
+  #define AppVersion "1.3.0"
 #endif
 
 #ifndef PublishDir

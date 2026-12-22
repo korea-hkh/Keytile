@@ -15,6 +15,29 @@ namespace Keytile.App.Views;
 
 public partial class MainWindow : Window
 {
+    private sealed record LayoutDropdownItem(string Id, string DisplayText, bool IsAddAction = false)
+    {
+        public override string ToString() => DisplayText;
+    }
+
+    private sealed record TemplateDropdownItem(string Id, string DisplayText)
+    {
+        public override string ToString() => DisplayText;
+    }
+
+    private sealed record MonitorDropdownItem(string? DeviceName, int MonitorIndex, string DisplayText, bool IsAllMonitors)
+    {
+        public override string ToString() => DisplayText;
+    }
+
+    private static readonly IReadOnlyList<TemplateDropdownItem> TemplateDropdownItems =
+    [
+        new(LayoutTemplates.CustomId, "직접 설정"),
+        new(LayoutTemplates.HalfSplitId, "기본 2분할"),
+        new(LayoutTemplates.ThirdSplitId, "기본 3분할"),
+        new(LayoutTemplates.QuarterSplitId, "기본 4분할")
+    ];
+
     private const string ZoneDragFormat = "Keytile.CustomZoneId";
 
     private readonly AppController _controller;
@@ -36,8 +59,10 @@ public partial class MainWindow : Window
     private Point _previewDragStartCanvasPt;
     private PixelRect _previewDragInitialPxRect;
     private ZoneCoordinates _previewDragInitialCoords;
+    private SplitPresetId? _previewDragInitialPresetHint;
     private bool _previewDragMutated;
     private bool _profileRenameCancelling;
+    private bool _layoutRenameCancelling;
 
     public MainWindow(AppController controller)
     {
@@ -53,17 +78,31 @@ public partial class MainWindow : Window
         StateChanged += OnWindowStateChanged;
 
         ZoneHotkeyRecorder.CustomValidator = (candidate, win) =>
-            HotkeyValidator.ValidateWithDuplicates(
-                candidate,
-                _controller.ConfigService.Current,
-                excludeZoneId: _selectedZoneId,
-                winKeyPressed: win);
+            ValidateWithExternalWinHotKeyHint(candidate, () =>
+                HotkeyValidator.ValidateWithDuplicates(
+                    candidate,
+                    _controller.ConfigService.Current,
+                    excludeZoneId: _selectedZoneId,
+                    winKeyPressed: win,
+                    targetLayoutId: GetActiveLayout().Id));
         ZoneHotkeyRecorder.HotkeyChanged += OnZoneHotkeyChanged;
         ZoneHotkeyRecorder.ValidationFeedback += OnZoneValidationFeedback;
 
+        LayoutSwitchHotkeyRecorder.CustomValidator = (candidate, win) =>
+            ValidateWithExternalWinHotKeyHint(candidate, () =>
+                HotkeyValidator.ValidateWithDuplicates(
+                    candidate,
+                    _controller.ConfigService.Current,
+                    winKeyPressed: win,
+                    excludeLayoutSwitchId: GetActiveLayout().Id));
+        LayoutSwitchHotkeyRecorder.HotkeyChanged += OnLayoutSwitchHotkeyChanged;
+        LayoutSwitchHotkeyRecorder.ValidationFeedback += OnZoneValidationFeedback;
+
+        TemplateCombo.ItemsSource = TemplateDropdownItems;
         BuildSplitPresetGroups();
         BuildUtilityActionCards();
         RefreshMonitors();
+        _controller.RefreshWinHotKeyScanSync();
         SyncAllUiFromState();
         _controller.InstalledAppSearch.WarmUpAsync();
     }
@@ -71,7 +110,8 @@ public partial class MainWindow : Window
     public bool IsRecordingHotkey =>
         _splitRecorders.Values.Any(r => r.IsRecording) ||
         _utilityRecorders.Values.Any(r => r.IsRecording) ||
-        ZoneHotkeyRecorder.IsRecording;
+        ZoneHotkeyRecorder.IsRecording ||
+        LayoutSwitchHotkeyRecorder.IsRecording;
 
     public void NotifyExternalOrExistingHotkeyDuringRecord()
     {
@@ -110,12 +150,29 @@ public partial class MainWindow : Window
         }
 
         _suppressUiEvents = true;
-        int prevIndex = PreviewMonitorCombo.SelectedIndex;
-        PreviewMonitorCombo.ItemsSource = _monitors.Select(m => m.DisplayLabel).ToList();
-        PreviewMonitorCombo.SelectedIndex = prevIndex >= 0 && prevIndex < _monitors.Count ? prevIndex : 0;
+        string? prevDeviceName = (PreviewMonitorCombo.SelectedItem as MonitorDropdownItem)?.DeviceName;
+        var monitorItems = new List<MonitorDropdownItem>(_monitors.Count + 1)
+        {
+            new(null, 0, "모든 모니터 (기본)", IsAllMonitors: true)
+        };
+        for (int i = 0; i < _monitors.Count; i++)
+        {
+            monitorItems.Add(new MonitorDropdownItem(
+                _monitors[i].DeviceName,
+                i,
+                _monitors[i].DisplayLabelWithOrientation,
+                IsAllMonitors: false));
+        }
+
+        PreviewMonitorCombo.ItemsSource = monitorItems;
+        int restoredIdx = !string.IsNullOrEmpty(prevDeviceName)
+            ? monitorItems.FindIndex(item => !item.IsAllMonitors && string.Equals(item.DeviceName, prevDeviceName, StringComparison.OrdinalIgnoreCase))
+            : 0;
+        PreviewMonitorCombo.SelectedIndex = restoredIdx >= 0 ? restoredIdx : 0;
         _suppressUiEvents = false;
 
         UpdatePreviewAspectBox();
+        UpdateMonitorBindingUi();
         RenderZonePreview();
     }
 
@@ -126,6 +183,9 @@ public partial class MainWindow : Window
         {
             var cfg = _controller.ConfigService.Current;
             var activeProfile = cfg.GetActiveProfile();
+            var displayedLayout = GetActiveLayout();
+            var whkScan = _controller.LastWinHotKeyScan;
+            bool checkWhk = cfg.General.EnableWinHotKeyConflictCheck;
 
             // Sidebar & General status
             SidebarModeText.Text = _controller.IsElevated ? "관리자 모드" : "일반 모드";
@@ -143,13 +203,24 @@ public partial class MainWindow : Window
             SidebarSnapToggle.IsChecked = cfg.General.EnableShiftDragSnapBeta;
             GeneralSnapToggle.IsChecked = cfg.General.EnableShiftDragSnapBeta;
 
-            // Tab 1: Profiles dropdown (with '+ 새 설정 추가' at bottom), quick-start banner, splits & utilities
+            // Tab 1: Profiles dropdown (with '+ 새 설정 추가' at bottom), WinHotKey banner, quick-start, splits & utilities
             var profileItems = cfg.ShortcutProfiles.Select(p => p.Name).ToList();
             profileItems.Add("+ 새 설정 추가");
             ProfileCombo.ItemsSource = profileItems;
             int activeProfileIndex = cfg.ShortcutProfiles.FindIndex(p => p.Id == activeProfile.Id);
             ProfileCombo.SelectedIndex = activeProfileIndex >= 0 ? activeProfileIndex : 0;
             DeleteProfileButton.IsEnabled = cfg.ShortcutProfiles.Count > 1;
+
+            if (checkWhk && whkScan.HasConflicts)
+            {
+                WinHotKeyConflictBanner.Visibility = Visibility.Visible;
+                WinHotKeyConflictBannerText.Text =
+                    $"⚠ WinHotKey에 등록된 단축키와 {whkScan.Conflicts.Count}건이 겹칩니다. (실행 여부와 무관하게 자동 감지됨)";
+            }
+            else
+            {
+                WinHotKeyConflictBanner.Visibility = Visibility.Collapsed;
+            }
 
             QuickStartBanner.Visibility = cfg.General.HasDismissedQuickStart
                 ? Visibility.Collapsed
@@ -159,24 +230,60 @@ public partial class MainWindow : Window
             {
                 activeProfile.SplitHotkeys.TryGetValue(presetId, out var binding);
                 recorder.Binding = binding;
-                recorder.IsExternalConflict = _controller.HotkeyService.GetSplitState(presetId) == HotkeyRegistrationState.ConflictExternal;
+                ApplyConflictVisual(recorder, _controller.HotkeyService.GetSplitState(presetId), binding, checkWhk, whkScan);
             }
 
             foreach (var (utilId, recorder) in _utilityRecorders)
             {
                 activeProfile.UtilityHotkeys.TryGetValue(utilId, out var binding);
                 recorder.Binding = binding;
-                recorder.IsExternalConflict = _controller.HotkeyService.GetUtilityState(utilId) == HotkeyRegistrationState.ConflictExternal;
+                ApplyConflictVisual(recorder, _controller.HotkeyService.GetUtilityState(utilId), binding, checkWhk, whkScan);
             }
 
             SplitCycleToggle.IsChecked = cfg.General.EnableSplitCycle;
 
-            // Tab 2: Designated areas
-            if (_selectedZoneId is null || !cfg.CustomZones.Any(z => z.Id == _selectedZoneId))
+            // Tab 2: Multi-layout sets dropdown (ONLY editable layouts + '+ 새 레이아웃 추가')
+            var layoutItems = new List<LayoutDropdownItem>();
+            foreach (var lay in cfg.LayoutSets)
+                layoutItems.Add(new LayoutDropdownItem(lay.Id, $"{lay.Name} ({lay.Zones.Count}칸)", IsAddAction: false));
+            layoutItems.Add(new LayoutDropdownItem("__add__", "+ 새 레이아웃 추가", IsAddAction: true));
+
+            LayoutCombo.ItemsSource = layoutItems;
+            int displayedLayoutIndex = layoutItems.FindIndex(x => string.Equals(x.Id, displayedLayout.Id, StringComparison.Ordinal));
+            LayoutCombo.SelectedIndex = displayedLayoutIndex >= 0 ? displayedLayoutIndex : 0;
+
+            DeleteLayoutButton.IsEnabled = cfg.LayoutSets.Count > 1;
+            ZonesListFooterText.Text = "드래그로 순서 변경 · Delete로 삭제";
+
+            // Row 1 Template Combo syncs to the displayed layout's current structure
+            string matchedTemplateId = LayoutTemplates.DetectMatchingTemplateId(displayedLayout.Zones);
+            int templateIdx = -1;
+            for (int i = 0; i < TemplateDropdownItems.Count; i++)
             {
-                _selectedZoneId = cfg.CustomZones.OrderBy(z => z.Order).FirstOrDefault()?.Id;
+                if (string.Equals(TemplateDropdownItems[i].Id, matchedTemplateId, StringComparison.Ordinal))
+                {
+                    templateIdx = i;
+                    break;
+                }
+            }
+            TemplateCombo.SelectedIndex = templateIdx >= 0 ? templateIdx : 0;
+
+            var switchHk = cfg.GetLayoutSwitchHotkey(displayedLayout.Id);
+            LayoutSwitchHotkeyRecorder.Binding = switchHk;
+            ApplyConflictVisual(
+                LayoutSwitchHotkeyRecorder,
+                _controller.HotkeyService.GetLayoutSwitchState(displayedLayout.Id),
+                switchHk,
+                checkWhk,
+                whkScan);
+            ClearLayoutSwitchHotkeyButton.IsEnabled = switchHk is not null;
+
+            if (_selectedZoneId is null || !displayedLayout.Zones.Any(z => z.Id == _selectedZoneId))
+            {
+                _selectedZoneId = displayedLayout.Zones.OrderBy(z => z.Order).FirstOrDefault()?.Id;
             }
 
+            UpdateMonitorBindingUi();
             RebuildSavedZonesList();
             LoadSelectedZoneIntoEditor();
             RenderZonePreview();
@@ -185,10 +292,37 @@ public partial class MainWindow : Window
             SnapUxOptionsPanel.Visibility = cfg.General.EnableShiftDragSnapBeta
                 ? Visibility.Visible
                 : Visibility.Collapsed;
+            SnapTargetPerMonitorRadio.IsChecked = cfg.General.SnapTarget == SnapTargetMode.PerMonitorLayout;
+            SnapTargetFixedRadio.IsChecked = cfg.General.SnapTarget == SnapTargetMode.ActiveLayoutFixed;
             SnapModeHoldRadio.IsChecked = cfg.General.SnapMode == SnapActivationMode.HoldShift;
             SnapModeToggleRadio.IsChecked = cfg.General.SnapMode == SnapActivationMode.ToggleShiftTap;
             SnapNearestCheck.IsChecked = cfg.General.SnapToNearestZone;
             SnapMergeCheck.IsChecked = cfg.General.EnableAdjacentZoneMerge;
+
+            // Tab 3: WinHotKey conflict detection card
+            WinHotKeyCheckToggle.IsChecked = checkWhk;
+            if (whkScan.IsConfigFound)
+            {
+                WinHotKeyStatusText.Text = $"연동됨 ({whkScan.ActiveExternalItemCount}개 단축키)";
+                WinHotKeyStatusText.SetResourceReference(TextBlock.ForegroundProperty, "OkBrush");
+                WinHotKeyStatusBadge.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
+            }
+            else
+            {
+                WinHotKeyStatusText.Text = "미설치";
+                WinHotKeyStatusText.SetResourceReference(TextBlock.ForegroundProperty, "Ink48Brush");
+                WinHotKeyStatusBadge.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
+            }
+
+            if (checkWhk && whkScan.HasConflicts)
+            {
+                WinHotKeyViewConflictsButton.Visibility = Visibility.Visible;
+                WinHotKeyViewConflictsButton.Content = $"충돌 확인 ({whkScan.Conflicts.Count}건)";
+            }
+            else
+            {
+                WinHotKeyViewConflictsButton.Visibility = Visibility.Collapsed;
+            }
 
             // Tab 3: Theme, Gap/Margin Sliders, OSD, Excluded Apps
             ThemeSystemRadio.IsChecked = cfg.General.Theme == ThemePreference.System;
@@ -312,11 +446,12 @@ public partial class MainWindow : Window
             MinWidth = 138,
             EmptyPlaceholder = "단축키 미지정",
             Margin = new Thickness(6, 0, 4, 0),
-            CustomValidator = (candidate, win) => HotkeyValidator.ValidateWithDuplicates(
-                candidate,
-                _controller.ConfigService.Current,
-                excludeSplit: preset.Id,
-                winKeyPressed: win)
+            CustomValidator = (candidate, win) => ValidateWithExternalWinHotKeyHint(candidate, () =>
+                HotkeyValidator.ValidateWithDuplicates(
+                    candidate,
+                    _controller.ConfigService.Current,
+                    excludeSplit: preset.Id,
+                    winKeyPressed: win))
         };
         recorder.HotkeyChanged += binding => OnSplitHotkeyChanged(preset.Id, binding);
         recorder.ValidationFeedback += OnSplitValidationFeedback;
@@ -382,11 +517,12 @@ public partial class MainWindow : Window
                 MinWidth = 132,
                 EmptyPlaceholder = "단축키 미지정",
                 Margin = new Thickness(6, 0, 4, 0),
-                CustomValidator = (candidate, win) => HotkeyValidator.ValidateWithDuplicates(
-                    candidate,
-                    _controller.ConfigService.Current,
-                    excludeUtility: util.Id,
-                    winKeyPressed: win)
+                CustomValidator = (candidate, win) => ValidateWithExternalWinHotKeyHint(candidate, () =>
+                    HotkeyValidator.ValidateWithDuplicates(
+                        candidate,
+                        _controller.ConfigService.Current,
+                        excludeUtility: util.Id,
+                        winKeyPressed: win))
             };
             var actionId = util.Id;
             recorder.HotkeyChanged += binding => OnUtilityHotkeyChanged(actionId, binding);
@@ -719,17 +855,29 @@ public partial class MainWindow : Window
         foreach (var (id, defBinding) in defaults)
             profile.SplitHotkeys[id] = defBinding;
 
-        // Clear any colliding utility or zone bindings so defaults register cleanly
+        // Clear any colliding utility, layout switch, or zone bindings so defaults register cleanly
         foreach (var utilKey in profile.UtilityHotkeys.Keys.ToList())
         {
             var b = profile.UtilityHotkeys[utilKey];
             if (b is not null && defaultSigs.Contains(b.GetCanonicalSignature()))
                 profile.UtilityHotkeys[utilKey] = null;
         }
-        foreach (var z in _controller.ConfigService.Current.CustomZones)
+        var cfg = _controller.ConfigService.Current;
+        foreach (var lay in cfg.LayoutSets)
         {
-            if (z.Hotkey is not null && defaultSigs.Contains(z.Hotkey.GetCanonicalSignature()))
-                z.Hotkey = null;
+            if (lay.SwitchHotkey is not null && defaultSigs.Contains(lay.SwitchHotkey.GetCanonicalSignature()))
+                lay.SwitchHotkey = null;
+            foreach (var z in lay.Zones)
+            {
+                if (z.Hotkey is not null && defaultSigs.Contains(z.Hotkey.GetCanonicalSignature()))
+                    z.Hotkey = null;
+            }
+        }
+        foreach (var tplId in cfg.BuiltInTemplateHotkeys.Keys.ToList())
+        {
+            var hk = cfg.BuiltInTemplateHotkeys[tplId];
+            if (hk is not null && defaultSigs.Contains(hk.GetCanonicalSignature()))
+                cfg.BuiltInTemplateHotkeys.Remove(tplId);
         }
 
         _controller.NotifyConfigMutated(reconcileHotkeys: true);
@@ -772,25 +920,314 @@ public partial class MainWindow : Window
     }
 
     // =========================================================================
-    // TAB 2: 지정 영역 설정 (Interactive Preview + Spotlight + B안 + Capture)
+    // TAB 2: 레이아웃 · 지정 영역 (v1.3 Multi-Layout Sets + Templates + Monitor Binding)
     // =========================================================================
 
+    private bool IsViewingSpecificMonitor() =>
+        PreviewMonitorCombo?.SelectedItem is MonitorDropdownItem item && !item.IsAllMonitors;
+
+    private LayoutSet GetActiveLayout()
+    {
+        var cfg = _controller.ConfigService.Current;
+        if (IsViewingSpecificMonitor())
+        {
+            var mon = GetSelectedPreviewMonitor();
+            return cfg.ResolveLayoutForMonitor(mon);
+        }
+        return cfg.GetActiveLayout();
+    }
+
     private CustomZone? GetSelectedZone() =>
-        _controller.ConfigService.Current.CustomZones
+        GetActiveLayout().Zones
             .FirstOrDefault(z => string.Equals(z.Id, _selectedZoneId, StringComparison.Ordinal));
 
     private MonitorSnapshot GetSelectedPreviewMonitor()
     {
-        int idx = PreviewMonitorCombo.SelectedIndex;
-        if (idx >= 0 && idx < _monitors.Count)
-            return _monitors[idx];
-        return _monitors[0];
+        if (PreviewMonitorCombo?.SelectedItem is MonitorDropdownItem item &&
+            !item.IsAllMonitors &&
+            item.MonitorIndex >= 0 &&
+            item.MonitorIndex < _monitors.Count)
+        {
+            return _monitors[item.MonitorIndex];
+        }
+
+        return _monitors.FirstOrDefault(m => m.IsPrimary) ?? _monitors[0];
+    }
+
+    private HotkeyValidationResult ValidateWithExternalWinHotKeyHint(
+        HotkeyBinding candidate,
+        Func<HotkeyValidationResult> baseValidate)
+    {
+        var result = baseValidate();
+        if (!result.IsValid)
+            return result;
+
+        if (_controller.ConfigService.Current.General.EnableWinHotKeyConflictCheck)
+        {
+            var ext = _controller.LastWinHotKeyScan.FindExternalMatch(candidate);
+            if (ext is not null)
+            {
+                return HotkeyValidationResult.Valid(
+                    $"⚠ WinHotKey의 '{ext.DisplayName}' 항목과 겹치는 단축키입니다.");
+            }
+        }
+
+        return result;
+    }
+
+    private static void ApplyConflictVisual(
+        HotkeyRecorderControl recorder,
+        HotkeyRegistrationState osState,
+        HotkeyBinding? binding,
+        bool checkWinHotKey,
+        WinHotKeyScanResult whkScan)
+    {
+        var whkMatch = checkWinHotKey ? whkScan.FindExternalMatch(binding) : null;
+        bool osConflict = osState == HotkeyRegistrationState.ConflictExternal;
+        recorder.IsExternalConflict = osConflict || whkMatch is not null;
+        recorder.ConflictDetailTooltip = whkMatch is not null
+            ? $"WinHotKey의 '{whkMatch.DisplayName}' 항목과 단축키가 겹칩니다. 클릭하여 다른 조합으로 변경해 주세요."
+            : null;
+    }
+
+    private void UpdateMonitorBindingUi()
+    {
+        if (_monitors.Count == 0 || MonitorMappingSummaryText is null || ResetMonitorBindingButton is null)
+            return;
+
+        var cfg = _controller.ConfigService.Current;
+        var displayedLayout = GetActiveLayout();
+
+        if (!IsViewingSpecificMonitor())
+        {
+            ResetMonitorBindingButton.Visibility = Visibility.Collapsed;
+            int customMonitorCount = cfg.MonitorLayoutBindings.Count;
+            MonitorMappingSummaryText.Text = customMonitorCount > 0
+                ? $"모든 모니터 공통 (개별 설정 {customMonitorCount}대)"
+                : "모든 모니터 공통 적용";
+            return;
+        }
+
+        var monitor = GetSelectedPreviewMonitor();
+        bool hasExplicitBinding =
+            cfg.MonitorLayoutBindings.TryGetValue(monitor.DeviceName, out string? boundId) &&
+            !string.IsNullOrEmpty(boundId);
+
+        ResetMonitorBindingButton.Visibility = hasExplicitBinding ? Visibility.Visible : Visibility.Collapsed;
+        MonitorMappingSummaryText.Text = hasExplicitBinding
+            ? $"모니터 {monitor.Index + 1} ({monitor.OrientationLabel}) 전용 → {displayedLayout.Name}"
+            : $"모니터 {monitor.Index + 1} ({monitor.OrientationLabel}) → 공통 레이아웃 따름";
+    }
+
+    private void OnLayoutSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressUiEvents) return;
+        if (LayoutCombo.SelectedItem is not LayoutDropdownItem item)
+            return;
+
+        bool specificMonitor = IsViewingSpecificMonitor();
+        var selectedMonitor = GetSelectedPreviewMonitor();
+
+        if (item.IsAddAction)
+        {
+            ExitLayoutRenameMode();
+            int nextNum = _controller.ConfigService.Current.LayoutSets.Count + 1;
+            SaveStatusText.Text = "저장 중...";
+            var created = _controller.AddLayoutSet($"레이아웃 {nextNum}", activateGlobally: !specificMonitor);
+            if (specificMonitor)
+                _controller.SetMonitorLayoutBinding(selectedMonitor.DeviceName, created.Id);
+
+            _selectedZoneId = created.Zones.FirstOrDefault()?.Id;
+            string scopeHint = specificMonitor
+                ? $"모니터 {selectedMonitor.Index + 1}에 '{created.Name}' 레이아웃을 새로 추가하고 지정했습니다."
+                : $"'{created.Name}' 레이아웃을 추가했습니다. 드롭다운을 더블클릭해 이름을 바꿀 수 있어요.";
+            ShowBanner(ZonesFeedbackBanner, ZonesFeedbackText, scopeHint, isError: false);
+            return;
+        }
+
+        EndPreviewDrag(commit: true);
+        ExitLayoutRenameMode();
+        SaveStatusText.Text = "저장 중...";
+        _selectedZoneId = null;
+
+        if (specificMonitor)
+        {
+            _controller.SetMonitorLayoutBinding(selectedMonitor.DeviceName, item.Id);
+            var targetLay = _controller.ConfigService.Current.FindLayoutById(item.Id);
+            if (targetLay is not null)
+            {
+                ShowBanner(ZonesFeedbackBanner, ZonesFeedbackText,
+                    $"모니터 {selectedMonitor.Index + 1} ({selectedMonitor.OrientationLabel}) 스냅 레이아웃을 '{targetLay.Name}'(으)로 지정했습니다.",
+                    isError: false);
+            }
+        }
+        else
+        {
+            _controller.SwitchLayout(item.Id, showToast: false);
+        }
+    }
+
+    private void OnTemplateSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressUiEvents) return;
+        if (TemplateCombo.SelectedItem is not TemplateDropdownItem item)
+            return;
+
+        if (string.Equals(item.Id, LayoutTemplates.CustomId, StringComparison.Ordinal))
+            return;
+
+        var layout = GetActiveLayout();
+        var generated = LayoutTemplates.CreateZones(item.Id);
+        if (generated.Count == 0)
+            return;
+
+        EndPreviewDrag(commit: false);
+        layout.Zones = generated;
+        _selectedZoneId = layout.Zones.FirstOrDefault()?.Id;
+        SaveStatusText.Text = "저장 중...";
+        _controller.NotifyConfigMutated(reconcileHotkeys: true);
+        ShowBanner(ZonesFeedbackBanner, ZonesFeedbackText,
+            $"'{layout.Name}'에 '{item.DisplayText}' 템플릿을 적용했습니다. 모든 영역을 자유롭게 수정할 수 있어요.",
+            isError: false);
+    }
+
+    private void OnLayoutComboPreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2)
+        {
+            e.Handled = true;
+            LayoutCombo.IsDropDownOpen = false;
+            BeginLayoutRename();
+        }
+    }
+
+    private void BeginLayoutRename()
+    {
+        _layoutRenameCancelling = false;
+        var active = GetActiveLayout();
+
+        LayoutRenameBox.Text = active.Name;
+        LayoutCombo.Visibility = Visibility.Collapsed;
+        LayoutRenameBox.Visibility = Visibility.Visible;
+        LayoutRenameBox.Focus();
+        LayoutRenameBox.SelectAll();
+    }
+
+    private void CommitLayoutRename()
+    {
+        if (LayoutRenameBox.Visibility != Visibility.Visible)
+            return;
+
+        var active = GetActiveLayout();
+        string nextName = LayoutRenameBox.Text.Trim();
+        ExitLayoutRenameMode();
+
+        if (string.IsNullOrWhiteSpace(nextName) || string.Equals(nextName, active.Name, StringComparison.Ordinal))
+            return;
+
+        SaveStatusText.Text = "저장 중...";
+        if (_controller.RenameLayoutSet(active.Id, nextName))
+            ShowBanner(ZonesFeedbackBanner, ZonesFeedbackText, $"레이아웃 이름을 '{nextName}'(으)로 변경했습니다.", isError: false);
+    }
+
+    private void OnLayoutRenameBoxKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            CommitLayoutRename();
+        }
+        else if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            _layoutRenameCancelling = true;
+            ExitLayoutRenameMode();
+        }
+    }
+
+    private void OnLayoutRenameBoxLostFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (_layoutRenameCancelling)
+        {
+            _layoutRenameCancelling = false;
+            return;
+        }
+        CommitLayoutRename();
+    }
+
+    private void ExitLayoutRenameMode()
+    {
+        LayoutRenameBox.Visibility = Visibility.Collapsed;
+        LayoutCombo.Visibility = Visibility.Visible;
+    }
+
+    private void OnDeleteLayoutClick(object sender, RoutedEventArgs e)
+    {
+        ExitLayoutRenameMode();
+        var cfg = _controller.ConfigService.Current;
+        var active = GetActiveLayout();
+        if (cfg.LayoutSets.Count <= 1)
+            return;
+
+        if (!cfg.General.SuppressLayoutDeleteWarning)
+        {
+            var confirm = new ConfirmDialog(
+                title: "레이아웃 세트 삭제",
+                message: $"현재 레이아웃('{active.Name}')과 포함된 {active.Zones.Count}개의 지정 영역을 삭제합니다.\n삭제된 레이아웃은 되돌릴 수 없습니다. 계속하시겠습니까?",
+                confirmLabel: "삭제",
+                showDontAskAgain: true)
+            {
+                Owner = this
+            };
+
+            if (confirm.ShowDialog() != true)
+                return;
+
+            if (confirm.DontAskAgainChecked)
+                cfg.General.SuppressLayoutDeleteWarning = true;
+        }
+
+        EndPreviewDrag(commit: false);
+        SaveStatusText.Text = "저장 중...";
+        _selectedZoneId = null;
+        if (_controller.DeleteLayoutSet(active.Id))
+            ShowBanner(ZonesFeedbackBanner, ZonesFeedbackText, $"'{active.Name}' 레이아웃을 삭제했습니다.", isError: false);
+    }
+
+    private void OnResetMonitorBindingClick(object sender, RoutedEventArgs e)
+    {
+        if (!IsViewingSpecificMonitor()) return;
+        var monitor = GetSelectedPreviewMonitor();
+        SaveStatusText.Text = "저장 중...";
+        _selectedZoneId = null;
+        _controller.SetMonitorLayoutBinding(monitor.DeviceName, null);
+        ShowBanner(ZonesFeedbackBanner, ZonesFeedbackText,
+            $"모니터 {monitor.Index + 1}이(가) 모든 모니터 공통 레이아웃을 따르도록 초기화했습니다.",
+            isError: false);
+    }
+
+    private void OnLayoutSwitchHotkeyChanged(HotkeyBinding? binding)
+    {
+        var active = GetActiveLayout();
+        SaveStatusText.Text = "저장 중...";
+        _controller.ConfigService.Current.SetLayoutSwitchHotkey(active.Id, binding);
+        _controller.NotifyConfigMutated(reconcileHotkeys: true);
+    }
+
+    private void OnClearLayoutSwitchHotkeyClick(object sender, RoutedEventArgs e)
+    {
+        var active = GetActiveLayout();
+        SaveStatusText.Text = "저장 중...";
+        _controller.ConfigService.Current.SetLayoutSwitchHotkey(active.Id, null);
+        LayoutSwitchHotkeyRecorder.Binding = null;
+        _controller.NotifyConfigMutated(reconcileHotkeys: true);
     }
 
     private void RebuildSavedZonesList()
     {
         SavedZonesListPanel.Children.Clear();
-        var zones = _controller.ConfigService.Current.CustomZones
+        var activeLayout = GetActiveLayout();
+        var zones = activeLayout.Zones
             .OrderBy(z => z.Order)
             .ToList();
 
@@ -889,7 +1326,10 @@ public partial class MainWindow : Window
         line2.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         line2.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        bool hasConflict = _controller.HotkeyService.GetZoneState(zone.Id) == HotkeyRegistrationState.ConflictExternal;
+        var cfg = _controller.ConfigService.Current;
+        bool whkConflict = cfg.General.EnableWinHotKeyConflictCheck &&
+                           _controller.LastWinHotKeyScan.FindExternalMatch(zone.Hotkey) is not null;
+        bool hasConflict = _controller.HotkeyService.GetZoneState(zone.Id) == HotkeyRegistrationState.ConflictExternal || whkConflict;
         var hotkeyPill = new Border
         {
             CornerRadius = new CornerRadius(4),
@@ -1008,7 +1448,9 @@ public partial class MainWindow : Window
 
     private void ReorderZone(string sourceId, string targetId, bool insertBefore)
     {
-        var list = _controller.ConfigService.Current.CustomZones.OrderBy(z => z.Order).ToList();
+        var activeLayout = GetActiveLayout();
+
+        var list = activeLayout.Zones.OrderBy(z => z.Order).ToList();
         var src = list.FirstOrDefault(z => z.Id == sourceId);
         if (src is null) return;
 
@@ -1022,7 +1464,7 @@ public partial class MainWindow : Window
         for (int i = 0; i < list.Count; i++)
             list[i].Order = i;
 
-        _controller.ConfigService.Current.CustomZones = list;
+        activeLayout.Zones = list;
         SaveStatusText.Text = "저장 중...";
         _controller.NotifyConfigMutated(reconcileHotkeys: false);
     }
@@ -1033,6 +1475,8 @@ public partial class MainWindow : Window
         bool hasZone = zone is not null;
 
         ZoneEditorCard.IsEnabled = hasZone;
+        ZoneEditorCard.Opacity = 1.0;
+        DuplicateZoneButton.Content = "복제";
         DuplicateZoneButton.IsEnabled = hasZone;
         DeleteZoneButton.IsEnabled = hasZone;
 
@@ -1045,6 +1489,7 @@ public partial class MainWindow : Window
             ZoneHBox.Text = string.Empty;
             ZoneHotkeyRecorder.Binding = null;
             ZoneHotkeyRecorder.IsExternalConflict = false;
+            ZoneHotkeyRecorder.ConflictDetailTooltip = null;
             ZoneSnapToggle.IsChecked = false;
             return;
         }
@@ -1057,7 +1502,13 @@ public partial class MainWindow : Window
         ZoneWBox.Text = FormatNumeric(zone.Width);
         ZoneHBox.Text = FormatNumeric(zone.Height);
         ZoneHotkeyRecorder.Binding = zone.Hotkey;
-        ZoneHotkeyRecorder.IsExternalConflict = _controller.HotkeyService.GetZoneState(zone.Id) == HotkeyRegistrationState.ConflictExternal;
+        var cfg = _controller.ConfigService.Current;
+        ApplyConflictVisual(
+            ZoneHotkeyRecorder,
+            _controller.HotkeyService.GetZoneState(zone.Id),
+            zone.Hotkey,
+            cfg.General.EnableWinHotKeyConflictCheck,
+            _controller.LastWinHotKeyScan);
         ZoneSnapToggle.IsChecked = zone.EnableDragSnap;
     }
 
@@ -1074,8 +1525,11 @@ public partial class MainWindow : Window
         if (work.IsEmpty)
             return;
 
-        int marginDip = _controller.ConfigService.Current.General.ScreenMarginPx;
-        var zones = _controller.ConfigService.Current.CustomZones
+        var cfg = _controller.ConfigService.Current;
+        int marginDip = cfg.General.ScreenMarginPx;
+        int gapDip = cfg.General.WindowGapPx;
+        var activeLayout = GetActiveLayout();
+        var zones = activeLayout.Zones
             .OrderByDescending(z => z.Order)
             .ToList();
 
@@ -1084,7 +1538,7 @@ public partial class MainWindow : Window
 
         foreach (var zone in zones)
         {
-            var computed = LayoutMath.ComputeCustomZoneRect(monitor, zone, marginDip);
+            var computed = LayoutMath.ComputeCustomZoneRect(monitor, zone, marginDip, gapDip);
             bool isSel = string.Equals(zone.Id, _selectedZoneId, StringComparison.Ordinal);
             if (isSel)
             {
@@ -1092,12 +1546,12 @@ public partial class MainWindow : Window
                 selectedComputed = computed;
                 continue;
             }
-            DrawPreviewZoneElement(zone, computed.Rect, work, cw, ch, isSelected: false);
+            DrawPreviewZoneElement(zone, computed.Rect, work, cw, ch, isSelected: false, showHandles: false);
         }
 
         if (selectedZone is not null && selectedComputed is not null)
         {
-            DrawPreviewZoneElement(selectedZone, selectedComputed.Value.Rect, work, cw, ch, isSelected: true);
+            DrawPreviewZoneElement(selectedZone, selectedComputed.Value.Rect, work, cw, ch, isSelected: true, showHandles: true);
             var r = selectedComputed.Value.Rect;
             PreviewPixelSummaryText.Text =
                 $"적용 크기 ({monitor.ShortResolutionLabel}): 위치 {r.Left}, {r.Top} · 크기 {r.Width} × {r.Height} px";
@@ -1118,7 +1572,8 @@ public partial class MainWindow : Window
         PixelRect work,
         double canvasW,
         double canvasH,
-        bool isSelected)
+        bool isSelected,
+        bool showHandles)
     {
         double rx = (rect.Left - work.Left) * canvasW / work.Width;
         double ry = (rect.Top - work.Top) * canvasH / work.Height;
@@ -1188,7 +1643,7 @@ public partial class MainWindow : Window
         Canvas.SetTop(border, ry);
         ZonePreviewCanvas.Children.Add(border);
 
-        if (isSelected)
+        if (showHandles)
         {
             var zoneDipRect = new Rect(rx, ry, rw, rh);
             foreach (var (_, pt) in GetPreviewHandlePoints(zoneDipRect))
@@ -1220,12 +1675,15 @@ public partial class MainWindow : Window
         var monitor = GetSelectedPreviewMonitor();
         var work = monitor.WorkArea;
         if (work.IsEmpty) return;
-        int marginDip = _controller.ConfigService.Current.General.ScreenMarginPx;
+        var cfg = _controller.ConfigService.Current;
+        int marginDip = cfg.General.ScreenMarginPx;
+        int gapDip = cfg.General.WindowGapPx;
+        var activeLayout = GetActiveLayout();
 
         var currentSel = GetSelectedZone();
         if (currentSel is not null)
         {
-            var selRect = LayoutMath.ComputeCustomZoneRect(monitor, currentSel, marginDip).Rect;
+            var selRect = LayoutMath.ComputeCustomZoneRect(monitor, currentSel, marginDip, gapDip).Rect;
             var selDip = PixelToPreviewCanvasRect(selRect, work, cw, ch);
             var handle = HitTestPreviewHandle(pos, selDip);
             if (handle != ZoneDragHandle.None)
@@ -1239,9 +1697,9 @@ public partial class MainWindow : Window
         int px = work.Left + LayoutMath.RoundAway(pos.X * work.Width / cw);
         int py = work.Top + LayoutMath.RoundAway(pos.Y * work.Height / ch);
 
-        var allZones = _controller.ConfigService.Current.CustomZones;
+        var allZones = activeLayout.Zones;
         var candidates = allZones
-            .Select(z => (Zone: z, Rect: LayoutMath.ComputeCustomZoneRect(monitor, z, marginDip).Rect))
+            .Select(z => (Zone: z, Rect: LayoutMath.ComputeCustomZoneRect(monitor, z, marginDip, gapDip).Rect))
             .Where(item => item.Rect.Contains(px, py))
             .ToList();
 
@@ -1307,7 +1765,7 @@ public partial class MainWindow : Window
 
         if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
         {
-            var siblings = _controller.ConfigService.Current.CustomZones
+            var siblings = GetActiveLayout().Zones
                 .Where(z => z.Id != zone.Id)
                 .Select(z => LayoutMath.ComputeCustomZoneRect(monitor, z).Rect)
                 .ToList();
@@ -1315,6 +1773,7 @@ public partial class MainWindow : Window
         }
 
         var coords = LayoutMath.PixelRectToZoneCoordinates(updatedPx, monitor, zone.Unit);
+        zone.TemplateSplitPresetId = null;
         zone.X = coords.X;
         zone.Y = coords.Y;
         zone.Width = coords.Width;
@@ -1361,6 +1820,7 @@ public partial class MainWindow : Window
         _previewDragStartCanvasPt = startCanvasPt;
         _previewDragInitialPxRect = initialRect;
         _previewDragInitialCoords = new ZoneCoordinates(zone.X, zone.Y, zone.Width, zone.Height);
+        _previewDragInitialPresetHint = zone.TemplateSplitPresetId;
         _previewDragMutated = false;
 
         ZonePreviewCanvas.CaptureMouse();
@@ -1384,6 +1844,7 @@ public partial class MainWindow : Window
         {
             if (!commit)
             {
+                zone.TemplateSplitPresetId = _previewDragInitialPresetHint;
                 zone.X = _previewDragInitialCoords.X;
                 zone.Y = _previewDragInitialCoords.Y;
                 zone.Width = _previewDragInitialCoords.Width;
@@ -1394,6 +1855,7 @@ public partial class MainWindow : Window
             {
                 SaveStatusText.Text = "저장 중...";
                 _controller.ConfigService.RequestSave();
+                SyncTemplateComboSelection();
                 RebuildSavedZonesList();
                 RenderZonePreview();
             }
@@ -1404,11 +1866,13 @@ public partial class MainWindow : Window
 
     private void UpdatePreviewHoverCursor(Point pos, MonitorSnapshot monitor, double cw, double ch)
     {
-        int marginDip = _controller.ConfigService.Current.General.ScreenMarginPx;
+        var cfg = _controller.ConfigService.Current;
+        int marginDip = cfg.General.ScreenMarginPx;
+        int gapDip = cfg.General.WindowGapPx;
         var currentSel = GetSelectedZone();
         if (currentSel is not null)
         {
-            var selRect = LayoutMath.ComputeCustomZoneRect(monitor, currentSel, marginDip).Rect;
+            var selRect = LayoutMath.ComputeCustomZoneRect(monitor, currentSel, marginDip, gapDip).Rect;
             var selDip = PixelToPreviewCanvasRect(selRect, monitor.WorkArea, cw, ch);
             var h = HitTestPreviewHandle(pos, selDip);
             if (h != ZoneDragHandle.None)
@@ -1494,27 +1958,12 @@ public partial class MainWindow : Window
 
     private void ApplyCapturedWindow(CapturedWindowInfo info)
     {
+        var activeLayout = GetActiveLayout();
         var preferredUnit = GetSelectedZone()?.Unit ?? ZoneUnit.Percentage;
-        var zones = _controller.ConfigService.Current.CustomZones;
+        var zones = activeLayout.Zones;
         var newZone = WindowCaptureService.CreateZoneFromWindow(info, preferredUnit, zones.Count);
         zones.Add(newZone);
         _selectedZoneId = newZone.Id;
-
-        int monIdx = -1;
-        for (int i = 0; i < _monitors.Count; i++)
-        {
-            if (_monitors[i].Handle == info.Monitor.Handle)
-            {
-                monIdx = i;
-                break;
-            }
-        }
-        if (monIdx >= 0)
-        {
-            _suppressUiEvents = true;
-            PreviewMonitorCombo.SelectedIndex = monIdx;
-            _suppressUiEvents = false;
-        }
 
         SaveStatusText.Text = "저장 중...";
         _controller.NotifyConfigMutated(reconcileHotkeys: false);
@@ -1526,12 +1975,13 @@ public partial class MainWindow : Window
     private void OnOpenVisualEditorClick(object sender, RoutedEventArgs e)
     {
         EndPreviewDrag(commit: true);
+        var activeLayout = GetActiveLayout();
 
         var targetMonitor = GetSelectedPreviewMonitor();
         var preferredUnit = GetSelectedZone()?.Unit ?? ZoneUnit.Percentage;
         var editor = new VisualZoneEditorWindow(
             targetMonitor,
-            _controller.ConfigService.Current.CustomZones,
+            activeLayout.Zones,
             _selectedZoneId,
             preferredUnit);
 
@@ -1549,7 +1999,7 @@ public partial class MainWindow : Window
 
         if (applied == true)
         {
-            _controller.ConfigService.Current.CustomZones = editor.EditedZones.ToList();
+            activeLayout.Zones = editor.EditedZones.ToList();
             _selectedZoneId = editor.SelectedZoneId;
             SaveStatusText.Text = "저장 중...";
             _controller.NotifyConfigMutated(reconcileHotkeys: true);
@@ -1559,7 +2009,8 @@ public partial class MainWindow : Window
 
     private void OnAddZoneClick(object sender, RoutedEventArgs e)
     {
-        var zones = _controller.ConfigService.Current.CustomZones;
+        var activeLayout = GetActiveLayout();
+        var zones = activeLayout.Zones;
         int nextOrder = zones.Count;
         var newZone = new CustomZone
         {
@@ -1586,14 +2037,16 @@ public partial class MainWindow : Window
 
     private void OnDuplicateZoneClick(object sender, RoutedEventArgs e)
     {
+        var activeLayout = GetActiveLayout();
         var selected = GetSelectedZone();
         if (selected is null) return;
 
-        var zones = _controller.ConfigService.Current.CustomZones;
+        var zones = activeLayout.Zones;
         var clone = selected.Clone(
             newId: $"zone-{Guid.NewGuid():N}"[..17],
             newName: $"{selected.Name} 복사본",
-            clearHotkey: true);
+            clearHotkey: true,
+            clearTemplateSplitBinding: true);
         clone.Order = zones.Count;
         zones.Add(clone);
 
@@ -1606,10 +2059,11 @@ public partial class MainWindow : Window
 
     private void DeleteSelectedZone()
     {
+        var activeLayout = GetActiveLayout();
         var selected = GetSelectedZone();
         if (selected is null) return;
 
-        var zones = _controller.ConfigService.Current.CustomZones.OrderBy(z => z.Order).ToList();
+        var zones = activeLayout.Zones.OrderBy(z => z.Order).ToList();
         int idx = zones.FindIndex(z => z.Id == selected.Id);
         if (idx < 0) return;
 
@@ -1617,7 +2071,7 @@ public partial class MainWindow : Window
         for (int i = 0; i < zones.Count; i++)
             zones[i].Order = i;
 
-        _controller.ConfigService.Current.CustomZones = zones;
+        activeLayout.Zones = zones;
         _selectedZoneId = zones.Count > 0 ? zones[Math.Min(idx, zones.Count - 1)].Id : null;
 
         SaveStatusText.Text = "저장 중...";
@@ -1632,15 +2086,41 @@ public partial class MainWindow : Window
 
         zone.Name = string.IsNullOrWhiteSpace(ZoneNameBox.Text) ? "이름 없는 영역" : ZoneNameBox.Text.Trim();
 
-        if (TryParseDouble(ZoneXBox.Text, out double x)) zone.X = x;
-        if (TryParseDouble(ZoneYBox.Text, out double y)) zone.Y = y;
-        if (TryParseDouble(ZoneWBox.Text, out double w)) zone.Width = w;
-        if (TryParseDouble(ZoneHBox.Text, out double h)) zone.Height = h;
+        bool geomChanged = false;
+        if (TryParseDouble(ZoneXBox.Text, out double x) && Math.Abs(zone.X - x) > 0.0001) { zone.X = x; geomChanged = true; }
+        if (TryParseDouble(ZoneYBox.Text, out double y) && Math.Abs(zone.Y - y) > 0.0001) { zone.Y = y; geomChanged = true; }
+        if (TryParseDouble(ZoneWBox.Text, out double w) && Math.Abs(zone.Width - w) > 0.0001) { zone.Width = w; geomChanged = true; }
+        if (TryParseDouble(ZoneHBox.Text, out double h) && Math.Abs(zone.Height - h) > 0.0001) { zone.Height = h; geomChanged = true; }
+
+        if (geomChanged)
+        {
+            zone.TemplateSplitPresetId = null;
+            SyncTemplateComboSelection();
+        }
 
         SaveStatusText.Text = "저장 중...";
         RebuildSavedZonesList();
         RenderZonePreview();
         _controller.ConfigService.RequestSave();
+    }
+
+    private void SyncTemplateComboSelection()
+    {
+        if (TemplateCombo is null) return;
+        string matchedId = LayoutTemplates.DetectMatchingTemplateId(GetActiveLayout().Zones);
+        int idx = -1;
+        for (int i = 0; i < TemplateDropdownItems.Count; i++)
+        {
+            if (string.Equals(TemplateDropdownItems[i].Id, matchedId, StringComparison.Ordinal))
+            {
+                idx = i;
+                break;
+            }
+        }
+        bool prev = _suppressUiEvents;
+        _suppressUiEvents = true;
+        TemplateCombo.SelectedIndex = idx >= 0 ? idx : 0;
+        _suppressUiEvents = prev;
     }
 
     private void OnZoneNumericLostFocus(object sender, RoutedEventArgs e)
@@ -1688,6 +2168,7 @@ public partial class MainWindow : Window
         var currentPx = LayoutMath.ComputeCustomZoneRect(monitor, zone).Rect;
         var coords = LayoutMath.PixelRectToZoneCoordinates(currentPx, monitor, newUnit);
 
+        zone.TemplateSplitPresetId = null;
         zone.Unit = newUnit;
         zone.X = coords.X;
         zone.Y = coords.Y;
@@ -1734,8 +2215,11 @@ public partial class MainWindow : Window
     {
         if (!_suppressUiEvents)
         {
+            EndPreviewDrag(commit: true);
+            ExitLayoutRenameMode();
+            _selectedZoneId = null;
             UpdatePreviewAspectBox();
-            RenderZonePreview();
+            SyncAllUiFromState();
         }
     }
 
@@ -1786,6 +2270,9 @@ public partial class MainWindow : Window
     {
         if (_suppressUiEvents) return;
         var gen = _controller.ConfigService.Current.General;
+        gen.SnapTarget = SnapTargetFixedRadio.IsChecked == true
+            ? SnapTargetMode.ActiveLayoutFixed
+            : SnapTargetMode.PerMonitorLayout;
         gen.SnapMode = SnapModeToggleRadio.IsChecked == true
             ? SnapActivationMode.ToggleShiftTap
             : SnapActivationMode.HoldShift;
@@ -1793,6 +2280,18 @@ public partial class MainWindow : Window
         gen.EnableAdjacentZoneMerge = SnapMergeCheck.IsChecked == true;
         SaveStatusText.Text = "저장 중...";
         _controller.NotifyConfigMutated(reconcileHotkeys: false);
+    }
+
+    private void OnWinHotKeyCheckToggleClick(object sender, RoutedEventArgs e)
+    {
+        if (_suppressUiEvents) return;
+        SaveStatusText.Text = "저장 중...";
+        _controller.SetWinHotKeyConflictCheckEnabled(WinHotKeyCheckToggle.IsChecked == true);
+    }
+
+    private void OnShowWinHotKeyConflictsClick(object sender, RoutedEventArgs e)
+    {
+        _controller.ShowWinHotKeyWarningModal(this);
     }
 
     private void OnThemeOptionClick(object sender, RoutedEventArgs e)
@@ -2079,7 +2578,7 @@ public partial class MainWindow : Window
         if (Keyboard.FocusedElement is TextBox or HotkeyRecorderControl)
             return;
 
-        if (ZoneHotkeyRecorder.IsRecording)
+        if (ZoneHotkeyRecorder.IsRecording || LayoutSwitchHotkeyRecorder.IsRecording)
             return;
 
         e.Handled = true;

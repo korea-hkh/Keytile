@@ -239,6 +239,8 @@ public partial class VisualZoneEditorWindow : Window
             }
 
             var coords = LayoutMath.PixelRectToZoneCoordinates(updated, _monitor, selected.Unit);
+            if (dxPx != 0 || dyPx != 0)
+                selected.TemplateSplitPresetId = null;
             selected.X = coords.X;
             selected.Y = coords.Y;
             selected.Width = coords.Width;

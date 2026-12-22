@@ -115,13 +115,22 @@ public static class LayoutMath
         PixelRect workArea,
         double scaleX,
         double scaleY,
-        CustomZone zone)
+        CustomZone zone,
+        int windowGapDip = 0)
     {
         if (workArea.IsEmpty)
             return new ComputedZoneRect(PixelRect.Empty, false);
 
         if (scaleX <= 0) scaleX = 1.0;
         if (scaleY <= 0) scaleY = 1.0;
+
+        // v1.3: Built-in split snap templates use exact integer fractions + WindowGapPx for 0px drift
+        if (zone.TemplateSplitPresetId.HasValue &&
+            SplitPresets.ById.TryGetValue(zone.TemplateSplitPresetId.Value, out var presetDef))
+        {
+            var splitRect = ComputeSplitRect(workArea, presetDef, scaleX, scaleY, screenMarginDip: 0, windowGapDip);
+            return new ComputedZoneRect(splitRect, WasClampedToMonitor: false);
+        }
 
         if (zone.Unit == ZoneUnit.Percentage)
         {
@@ -202,10 +211,14 @@ public static class LayoutMath
         }
     }
 
-    public static ComputedZoneRect ComputeCustomZoneRect(MonitorSnapshot monitor, CustomZone zone, int screenMarginDip = 0)
+    public static ComputedZoneRect ComputeCustomZoneRect(
+        MonitorSnapshot monitor,
+        CustomZone zone,
+        int screenMarginDip = 0,
+        int windowGapDip = 0)
     {
         var effectiveWork = ApplyScreenMargin(monitor.WorkArea, monitor.ScaleX, monitor.ScaleY, screenMarginDip);
-        return ComputeCustomZoneRect(effectiveWork, monitor.ScaleX, monitor.ScaleY, zone);
+        return ComputeCustomZoneRect(effectiveWork, monitor.ScaleX, monitor.ScaleY, zone, windowGapDip);
     }
 
     /// <summary>

@@ -25,6 +25,13 @@ public enum SnapActivationMode
     ToggleShiftTap
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum SnapTargetMode
+{
+    PerMonitorLayout,
+    ActiveLayoutFixed
+}
+
 public sealed class GeneralSettings
 {
     public bool EnableShiftDragSnapBeta { get; set; } = true;
@@ -43,11 +50,17 @@ public sealed class GeneralSettings
     public bool SnapToNearestZone { get; set; }
     public bool EnableAdjacentZoneMerge { get; set; } = true;
     public List<string> ExcludedProcessNames { get; set; } = [];
+
+    // v1.3 additions
+    public SnapTargetMode SnapTarget { get; set; } = SnapTargetMode.PerMonitorLayout;
+    public bool EnableWinHotKeyConflictCheck { get; set; } = true;
+    public bool SuppressWinHotKeyWarning { get; set; }
+    public bool SuppressLayoutDeleteWarning { get; set; }
 }
 
 public sealed class AppConfig
 {
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 3;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
     public GeneralSettings General { get; set; } = new();
@@ -59,6 +72,15 @@ public sealed class AppConfig
     /// </summary>
     public Dictionary<SplitPresetId, HotkeyBinding?> SplitHotkeys { get; set; } = SplitPresets.CreateDefaultHotkeys();
 
+    // v1.3 multi-layout sets & per-monitor layout bindings
+    public string ActiveLayoutId { get; set; } = LayoutSet.DefaultLayoutId;
+    public List<LayoutSet> LayoutSets { get; set; } = [];
+    public Dictionary<string, string> MonitorLayoutBindings { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, HotkeyBinding?> BuiltInTemplateHotkeys { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Mirror of the active custom layout's zones (kept in sync for backwards compatibility with v1/v2 code/tests).
+    /// </summary>
     public List<CustomZone> CustomZones { get; set; } = [];
 
     public ShortcutProfile GetActiveProfile()
@@ -81,9 +103,110 @@ public sealed class AppConfig
         SplitHotkeys = active.SplitHotkeys;
     }
 
+    public LayoutSet? FindLayoutById(string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+            return null;
+
+        var custom = LayoutSets.FirstOrDefault(l => string.Equals(l.Id, id, StringComparison.Ordinal));
+        if (custom is not null)
+            return custom;
+
+        return LayoutTemplates.TryGet(id);
+    }
+
+    public LayoutSet GetActiveLayout()
+    {
+        EnsureAtLeastOneCustomLayout();
+
+        var found = FindLayoutById(ActiveLayoutId);
+        if (found is null)
+        {
+            found = LayoutSets[0];
+            ActiveLayoutId = found.Id;
+        }
+        return found;
+    }
+
+    public LayoutSet GetPrimaryCustomLayout()
+    {
+        EnsureAtLeastOneCustomLayout();
+        var active = LayoutSets.FirstOrDefault(l => string.Equals(l.Id, ActiveLayoutId, StringComparison.Ordinal));
+        return active ?? LayoutSets[0];
+    }
+
+    public IReadOnlyList<LayoutSet> GetAllSelectableLayouts()
+    {
+        EnsureAtLeastOneCustomLayout();
+        return LayoutSets;
+    }
+
+    public LayoutSet ResolveLayoutForMonitor(MonitorSnapshot? monitor)
+    {
+        if (General.SnapTarget == SnapTargetMode.PerMonitorLayout &&
+            monitor is not null &&
+            !string.IsNullOrWhiteSpace(monitor.DeviceName) &&
+            MonitorLayoutBindings.TryGetValue(monitor.DeviceName, out string? boundId))
+        {
+            var bound = FindLayoutById(boundId);
+            if (bound is not null)
+                return bound;
+        }
+
+        return GetActiveLayout();
+    }
+
+    public HotkeyBinding? GetLayoutSwitchHotkey(string layoutId)
+    {
+        if (LayoutTemplates.IsBuiltInTemplateId(layoutId))
+            return BuiltInTemplateHotkeys.TryGetValue(layoutId, out var hk) ? hk : null;
+
+        return LayoutSets.FirstOrDefault(l => string.Equals(l.Id, layoutId, StringComparison.Ordinal))?.SwitchHotkey;
+    }
+
+    public void SetLayoutSwitchHotkey(string layoutId, HotkeyBinding? binding)
+    {
+        if (LayoutTemplates.IsBuiltInTemplateId(layoutId))
+        {
+            if (binding is null)
+                BuiltInTemplateHotkeys.Remove(layoutId);
+            else
+                BuiltInTemplateHotkeys[layoutId] = binding;
+            return;
+        }
+
+        var layout = LayoutSets.FirstOrDefault(l => string.Equals(l.Id, layoutId, StringComparison.Ordinal));
+        if (layout is not null)
+            layout.SwitchHotkey = binding;
+    }
+
+    public void SyncActiveLayoutToLegacyCustomZones()
+    {
+        EnsureAtLeastOneCustomLayout();
+        var active = GetActiveLayout();
+        CustomZones = active.IsBuiltInTemplate ? LayoutSets[0].Zones : active.Zones;
+    }
+
+    private void EnsureAtLeastOneCustomLayout()
+    {
+        if (LayoutSets.Count == 0)
+        {
+            var initial = new LayoutSet
+            {
+                Id = LayoutSet.DefaultLayoutId,
+                Name = "내 지정 영역",
+                Zones = CustomZones ?? []
+            };
+            LayoutSets.Add(initial);
+            if (!LayoutTemplates.IsBuiltInTemplateId(ActiveLayoutId))
+                ActiveLayoutId = initial.Id;
+        }
+    }
+
     public static AppConfig CreateDefault()
     {
         var defaultProfile = ShortcutProfile.CreateDefault(ShortcutProfile.DefaultProfileId, "설정 1");
+        var defaultLayout = LayoutSet.CreateDefault();
         return new AppConfig
         {
             SchemaVersion = CurrentSchemaVersion,
@@ -91,29 +214,18 @@ public sealed class AppConfig
             ActiveProfileId = defaultProfile.Id,
             ShortcutProfiles = [defaultProfile],
             SplitHotkeys = defaultProfile.SplitHotkeys,
-            CustomZones =
-            [
-                new CustomZone
-                {
-                    Id = "zone-center-focus",
-                    Name = "집중 작업창",
-                    Order = 0,
-                    Unit = ZoneUnit.Percentage,
-                    X = 15.0,
-                    Y = 5.0,
-                    Width = 70.0,
-                    Height = 90.0,
-                    EnableDragSnap = true,
-                    AccentColor = CustomZone.DefaultAccentColor,
-                    Hotkey = null
-                }
-            ]
+            ActiveLayoutId = defaultLayout.Id,
+            LayoutSets = [defaultLayout],
+            MonitorLayoutBindings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+            BuiltInTemplateHotkeys = new Dictionary<string, HotkeyBinding?>(StringComparer.Ordinal),
+            CustomZones = defaultLayout.Zones
         };
     }
 
     public AppConfig DeepClone()
     {
         var clonedProfiles = ShortcutProfiles.Select(p => p.DeepClone()).ToList();
+        var clonedLayouts = LayoutSets.Select(l => l.DeepClone()).ToList();
         var clone = new AppConfig
         {
             SchemaVersion = SchemaVersion,
@@ -132,13 +244,25 @@ public sealed class AppConfig
                 SnapMode = General.SnapMode,
                 SnapToNearestZone = General.SnapToNearestZone,
                 EnableAdjacentZoneMerge = General.EnableAdjacentZoneMerge,
-                ExcludedProcessNames = [.. General.ExcludedProcessNames]
+                ExcludedProcessNames = [.. General.ExcludedProcessNames],
+                SnapTarget = General.SnapTarget,
+                EnableWinHotKeyConflictCheck = General.EnableWinHotKeyConflictCheck,
+                SuppressWinHotKeyWarning = General.SuppressWinHotKeyWarning,
+                SuppressLayoutDeleteWarning = General.SuppressLayoutDeleteWarning
             },
             ActiveProfileId = ActiveProfileId,
             ShortcutProfiles = clonedProfiles,
+            ActiveLayoutId = ActiveLayoutId,
+            LayoutSets = clonedLayouts,
+            MonitorLayoutBindings = new Dictionary<string, string>(MonitorLayoutBindings, StringComparer.OrdinalIgnoreCase),
+            BuiltInTemplateHotkeys = BuiltInTemplateHotkeys.ToDictionary(
+                kv => kv.Key,
+                kv => kv.Value is null ? null : new HotkeyBinding(kv.Value.Modifiers, kv.Value.VirtualKey, kv.Value.KeyName),
+                StringComparer.Ordinal),
             CustomZones = CustomZones.Select(z => z.Clone()).ToList()
         };
         clone.SyncActiveProfileToLegacySplitHotkeys();
+        clone.SyncActiveLayoutToLegacyCustomZones();
         return clone;
     }
 }

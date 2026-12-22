@@ -293,7 +293,7 @@ public sealed class V12FeaturesTests : IDisposable
         var load = svc.Load();
 
         Assert.Equal(ConfigLoadStatus.LoadedExisting, load.Status);
-        Assert.Equal(2, load.Config.SchemaVersion);
+        Assert.Equal(AppConfig.CurrentSchemaVersion, load.Config.SchemaVersion);
         Assert.Single(load.Config.ShortcutProfiles);
         Assert.Equal("설정 1", load.Config.GetActiveProfile().Name);
         Assert.Equal(37, load.Config.GetActiveProfile().SplitHotkeys[SplitPresetId.HalfLeft]?.VirtualKey);

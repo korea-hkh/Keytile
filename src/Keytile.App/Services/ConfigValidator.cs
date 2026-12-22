@@ -11,8 +11,9 @@ public sealed record ConfigValidationReport(
 }
 
 /// <summary>
-/// Semantic sanitizer for deserialized AppConfig objects (v1 & v2):
-/// normalizes profiles, utility hotkeys, gap/margin/theme/excluded apps,
+/// Semantic sanitizer for deserialized AppConfig objects (v1, v2 & v3):
+/// normalizes profiles, utility hotkeys, multi-layout sets, per-monitor bindings,
+/// built-in template switch hotkeys, gap/margin/theme/excluded apps,
 /// zone bounds, duplicate IDs, colors, and policy-violating or duplicate hotkeys.
 /// </summary>
 public static partial class ConfigValidator
@@ -31,8 +32,11 @@ public static partial class ConfigValidator
         config.General ??= new GeneralSettings();
         config.CustomZones ??= [];
         config.ShortcutProfiles ??= [];
+        config.LayoutSets ??= [];
+        config.MonitorLayoutBindings ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        config.BuiltInTemplateHotkeys ??= new Dictionary<string, HotkeyBinding?>(StringComparer.Ordinal);
 
-        // If caller mutated legacy config.SplitHotkeys directly (e.g., v1 test or unmigrated object), adopt it when profiles empty or single default
+        // Adopt legacy v1 SplitHotkeys if caller mutated it directly
         if (config.ShortcutProfiles.Count == 0)
         {
             var prof = ShortcutProfile.CreateDefault();
@@ -45,7 +49,6 @@ public static partial class ConfigValidator
                  config.ShortcutProfiles.Count == 1 &&
                  !ReferenceEquals(config.SplitHotkeys, config.ShortcutProfiles[0].SplitHotkeys))
         {
-            // Keep explicit v1-style SplitHotkeys mutations honored when single profile
             bool differs = config.SplitHotkeys.Any(kv =>
                 !config.ShortcutProfiles[0].SplitHotkeys.TryGetValue(kv.Key, out var existing) ||
                 !Equals(existing, kv.Value));
@@ -53,6 +56,27 @@ public static partial class ConfigValidator
             {
                 config.ShortcutProfiles[0].SplitHotkeys = new Dictionary<SplitPresetId, HotkeyBinding?>(config.SplitHotkeys);
             }
+        }
+
+        // Adopt legacy v1/v2 CustomZones if LayoutSets is empty or single default diverged
+        if (config.LayoutSets.Count == 0)
+        {
+            var defaultLayout = new LayoutSet
+            {
+                Id = LayoutSet.DefaultLayoutId,
+                Name = "내 지정 영역",
+                Zones = config.CustomZones.Where(z => z is not null).ToList()
+            };
+            config.LayoutSets.Add(defaultLayout);
+            if (!LayoutTemplates.IsBuiltInTemplateId(config.ActiveLayoutId))
+                config.ActiveLayoutId = defaultLayout.Id;
+        }
+        else if (config.LayoutSets.Count == 1 &&
+                 config.CustomZones.Count > 0 &&
+                 !ReferenceEquals(config.CustomZones, config.LayoutSets[0].Zones) &&
+                 config.LayoutSets[0].Zones.Count == 0)
+        {
+            config.LayoutSets[0].Zones = config.CustomZones.Where(z => z is not null).ToList();
         }
 
         // Validate shortcut profiles
@@ -105,7 +129,6 @@ public static partial class ConfigValidator
                 }
             }
 
-            // Validate hotkeys within each profile
             var profileUsedSigs = new HashSet<string>(StringComparer.Ordinal);
             foreach (var preset in SplitPresets.All)
             {
@@ -152,86 +175,204 @@ public static partial class ConfigValidator
             }
         }
 
-        // Sync active profile and collect active signatures for zone deduplication
+        // Sync active profile and collect active signatures for global hotkey deduplication
         var activeProfile = config.GetActiveProfile();
         config.SyncActiveProfileToLegacySplitHotkeys();
 
-        var activeSignatures = new HashSet<string>(StringComparer.Ordinal);
+        var globalReservedSigs = new HashSet<string>(StringComparer.Ordinal);
         foreach (var b in activeProfile.SplitHotkeys.Values)
-            if (b is not null) activeSignatures.Add(b.GetCanonicalSignature());
+            if (b is not null) globalReservedSigs.Add(b.GetCanonicalSignature());
         foreach (var b in activeProfile.UtilityHotkeys.Values)
-            if (b is not null) activeSignatures.Add(b.GetCanonicalSignature());
+            if (b is not null) globalReservedSigs.Add(b.GetCanonicalSignature());
 
-        // Validate and normalize custom zones
-        var seenZoneIds = new HashSet<string>(StringComparer.Ordinal);
-        var orderedZones = config.CustomZones
-            .Where(z => z is not null)
-            .OrderBy(z => z.Order)
-            .ToList();
+        // Validate custom layout sets (IDs, names, switch hotkeys)
+        var seenLayoutIds = new HashSet<string>(StringComparer.Ordinal);
+        var cleanLayouts = config.LayoutSets.Where(l => l is not null).ToList();
+        if (cleanLayouts.Count == 0)
+            cleanLayouts.Add(LayoutSet.CreateDefault());
 
-        for (int i = 0; i < orderedZones.Count; i++)
+        for (int li = 0; li < cleanLayouts.Count; li++)
         {
-            var zone = orderedZones[i];
-
-            if (string.IsNullOrWhiteSpace(zone.Id) || !seenZoneIds.Add(zone.Id))
+            var layout = cleanLayouts[li];
+            if (string.IsNullOrWhiteSpace(layout.Id) ||
+                LayoutTemplates.IsBuiltInTemplateId(layout.Id) ||
+                !seenLayoutIds.Add(layout.Id))
             {
-                string oldId = zone.Id;
-                zone.Id = $"zone-{Guid.NewGuid():N}"[..17];
-                seenZoneIds.Add(zone.Id);
-                warnings.Add($"Replaced missing/duplicate zone id '{oldId}' with '{zone.Id}'.");
+                string oldId = layout.Id;
+                layout.Id = $"layout-{Guid.NewGuid():N}"[..16];
+                seenLayoutIds.Add(layout.Id);
+                warnings.Add($"Replaced invalid/duplicate layout ID '{oldId}' with '{layout.Id}'.");
             }
 
-            if (string.IsNullOrWhiteSpace(zone.Name))
-            {
-                zone.Name = $"지정 영역 {i + 1}";
-                warnings.Add($"Assigned default name to zone '{zone.Id}'.");
-            }
-            else if (zone.Name.Length > 40)
-            {
-                zone.Name = zone.Name[..40];
-                warnings.Add($"Truncated long name on zone '{zone.Id}'.");
-            }
+            if (string.IsNullOrWhiteSpace(layout.Name))
+                layout.Name = $"레이아웃 {li + 1}";
+            else if (layout.Name.Length > 32)
+                layout.Name = layout.Name[..32];
 
-            zone.Order = i;
-
-            if (!Enum.IsDefined(zone.Unit))
+            if (layout.SwitchHotkey is not null)
             {
-                zone.Unit = ZoneUnit.Percentage;
-                warnings.Add($"Reset invalid unit on zone '{zone.Id}' to Percentage.");
-            }
-
-            NormalizeZoneDimensions(zone, warnings);
-
-            if (string.IsNullOrWhiteSpace(zone.AccentColor) || !HexColorRegex().IsMatch(zone.AccentColor))
-            {
-                zone.AccentColor = CustomZone.DefaultAccentColor;
-                warnings.Add($"Reset invalid accentColor on zone '{zone.Id}'.");
-            }
-
-            if (zone.Hotkey is not null)
-            {
-                var normalized = new HotkeyBinding(zone.Hotkey.Modifiers, zone.Hotkey.VirtualKey, zone.Hotkey.KeyName);
+                var normalized = new HotkeyBinding(layout.SwitchHotkey.Modifiers, layout.SwitchHotkey.VirtualKey, layout.SwitchHotkey.KeyName);
                 var validation = HotkeyValidator.Validate(normalized);
                 if (!validation.IsValid)
                 {
-                    zone.Hotkey = null;
-                    warnings.Add($"Cleared invalid hotkey on zone '{zone.Id}': {validation.Error}.");
+                    layout.SwitchHotkey = null;
+                    warnings.Add($"Cleared invalid switch hotkey on layout '{layout.Id}': {validation.Error}.");
                 }
-                else if (!activeSignatures.Add(normalized.GetCanonicalSignature()))
+                else if (!globalReservedSigs.Add(normalized.GetCanonicalSignature()))
                 {
-                    zone.Hotkey = null;
-                    warnings.Add($"Cleared duplicate hotkey on zone '{zone.Id}'.");
+                    layout.SwitchHotkey = null;
+                    warnings.Add($"Cleared duplicate switch hotkey on layout '{layout.Id}'.");
                 }
                 else
                 {
-                    zone.Hotkey = normalized;
+                    layout.SwitchHotkey = normalized;
                 }
             }
         }
 
-        config.CustomZones = orderedZones;
+        // Validate built-in template switch hotkeys
+        var cleanTemplateHotkeys = new Dictionary<string, HotkeyBinding?>(StringComparer.Ordinal);
+        foreach (var (tplId, hk) in config.BuiltInTemplateHotkeys)
+        {
+            if (!LayoutTemplates.IsBuiltInTemplateId(tplId) || hk is null)
+                continue;
+            var normalized = new HotkeyBinding(hk.Modifiers, hk.VirtualKey, hk.KeyName);
+            var validation = HotkeyValidator.Validate(normalized);
+            if (!validation.IsValid)
+            {
+                warnings.Add($"Cleared invalid switch hotkey on built-in template '{tplId}': {validation.Error}.");
+                continue;
+            }
+            if (!globalReservedSigs.Add(normalized.GetCanonicalSignature()))
+            {
+                warnings.Add($"Cleared duplicate switch hotkey on built-in template '{tplId}'.");
+                continue;
+            }
+            cleanTemplateHotkeys[tplId] = normalized;
+        }
+        config.BuiltInTemplateHotkeys = cleanTemplateHotkeys;
 
-        // Validate general v1.2 settings
+        // Validate zones inside each custom layout set
+        foreach (var layout in cleanLayouts)
+        {
+            var layoutSignatures = new HashSet<string>(globalReservedSigs, StringComparer.Ordinal);
+            var seenZoneIds = new HashSet<string>(StringComparer.Ordinal);
+            var orderedZones = (layout.Zones ?? [])
+                .Where(z => z is not null)
+                .OrderBy(z => z.Order)
+                .ToList();
+
+            for (int i = 0; i < orderedZones.Count; i++)
+            {
+                var zone = orderedZones[i];
+
+                if (string.IsNullOrWhiteSpace(zone.Id) || !seenZoneIds.Add(zone.Id))
+                {
+                    string oldId = zone.Id;
+                    zone.Id = $"zone-{Guid.NewGuid():N}"[..17];
+                    seenZoneIds.Add(zone.Id);
+                    warnings.Add($"Replaced missing/duplicate zone id '{oldId}' with '{zone.Id}'.");
+                }
+
+                if (string.IsNullOrWhiteSpace(zone.Name))
+                {
+                    zone.Name = $"지정 영역 {i + 1}";
+                    warnings.Add($"Assigned default name to zone '{zone.Id}'.");
+                }
+                else if (zone.Name.Length > 40)
+                {
+                    zone.Name = zone.Name[..40];
+                    warnings.Add($"Truncated long name on zone '{zone.Id}'.");
+                }
+
+                zone.Order = i;
+
+                if (!Enum.IsDefined(zone.Unit))
+                {
+                    zone.Unit = ZoneUnit.Percentage;
+                    warnings.Add($"Reset invalid unit on zone '{zone.Id}' to Percentage.");
+                }
+
+                NormalizeZoneDimensions(zone, warnings);
+
+                if (string.IsNullOrWhiteSpace(zone.AccentColor) || !HexColorRegex().IsMatch(zone.AccentColor))
+                {
+                    zone.AccentColor = CustomZone.DefaultAccentColor;
+                    warnings.Add($"Reset invalid accentColor on zone '{zone.Id}'.");
+                }
+
+                if (zone.Hotkey is not null)
+                {
+                    var normalized = new HotkeyBinding(zone.Hotkey.Modifiers, zone.Hotkey.VirtualKey, zone.Hotkey.KeyName);
+                    var validation = HotkeyValidator.Validate(normalized);
+                    if (!validation.IsValid)
+                    {
+                        zone.Hotkey = null;
+                        warnings.Add($"Cleared invalid hotkey on zone '{zone.Id}': {validation.Error}.");
+                    }
+                    else if (!layoutSignatures.Add(normalized.GetCanonicalSignature()))
+                    {
+                        zone.Hotkey = null;
+                        warnings.Add($"Cleared duplicate hotkey on zone '{zone.Id}'.");
+                    }
+                    else
+                    {
+                        zone.Hotkey = normalized;
+                    }
+                }
+            }
+
+            layout.Zones = orderedZones;
+        }
+
+        config.LayoutSets = cleanLayouts;
+
+        // Materialize any legacy read-only template IDs referenced by ActiveLayoutId or MonitorLayoutBindings
+        // into normal editable LayoutSets so all layouts remain 100% editable.
+        string MaterializeLegacyTemplateIfNeeded(string layoutId)
+        {
+            if (!LayoutTemplates.IsBuiltInTemplateId(layoutId))
+                return layoutId;
+
+            string editableId = $"layout-{layoutId}";
+            if (!config.LayoutSets.Any(l => string.Equals(l.Id, editableId, StringComparison.Ordinal)))
+            {
+                var materialized = new LayoutSet
+                {
+                    Id = editableId,
+                    Name = LayoutTemplates.GetShortName(layoutId),
+                    Zones = LayoutTemplates.CreateZones(layoutId),
+                    SwitchHotkey = config.BuiltInTemplateHotkeys.TryGetValue(layoutId, out var hk) ? hk : null
+                };
+                config.LayoutSets.Add(materialized);
+                config.BuiltInTemplateHotkeys.Remove(layoutId);
+            }
+            return editableId;
+        }
+
+        if (LayoutTemplates.IsBuiltInTemplateId(config.ActiveLayoutId))
+            config.ActiveLayoutId = MaterializeLegacyTemplateIfNeeded(config.ActiveLayoutId);
+
+        // Ensure ActiveLayoutId is valid
+        if (config.FindLayoutById(config.ActiveLayoutId) is null)
+            config.ActiveLayoutId = config.LayoutSets[0].Id;
+
+        // Clean up dangling per-monitor layout bindings
+        var cleanBindings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (monKey, rawLayoutId) in config.MonitorLayoutBindings)
+        {
+            if (string.IsNullOrWhiteSpace(monKey))
+                continue;
+            string resolvedId = MaterializeLegacyTemplateIfNeeded(rawLayoutId);
+            if (config.FindLayoutById(resolvedId) is not null)
+                cleanBindings[monKey.Trim()] = resolvedId;
+            else
+                warnings.Add($"Removed stale monitor layout binding '{monKey}' -> '{rawLayoutId}'.");
+        }
+        config.MonitorLayoutBindings = cleanBindings;
+        config.SyncActiveLayoutToLegacyCustomZones();
+
+        // Validate general v1.2 & v1.3 settings
         var gen = config.General;
         if (!Enum.IsDefined(gen.StartupMode))
         {
@@ -247,6 +388,11 @@ public static partial class ConfigValidator
         {
             gen.SnapMode = SnapActivationMode.HoldShift;
             warnings.Add("Reset invalid SnapMode to HoldShift.");
+        }
+        if (!Enum.IsDefined(gen.SnapTarget))
+        {
+            gen.SnapTarget = SnapTargetMode.PerMonitorLayout;
+            warnings.Add("Reset invalid SnapTarget to PerMonitorLayout.");
         }
 
         int clampedGap = Math.Clamp(gen.WindowGapPx, 0, 32);

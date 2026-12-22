@@ -1,7 +1,7 @@
 <Window x:Class="Keytile.App.Views.TrayPopupWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Width="256"
+        Width="264"
         SizeToContent="Height"
         WindowStyle="None"
         AllowsTransparency="True"
@@ -31,7 +31,7 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="Keytile" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" />
-                    <TextBlock Text="v1.2.1" FontSize="12" Foreground="{DynamicResource Ink48Brush}" Margin="5,1,0,0" />
+                    <TextBlock Text="v1.3" FontSize="12" Foreground="{DynamicResource Ink48Brush}" Margin="5,1,0,0" />
                 </StackPanel>
                 <Border x:Name="ModeBadge"
                         Grid.Column="1"
@@ -104,6 +104,52 @@
                 </Grid>
             </Border>
 
+            <!-- v1.3: 빠른 레이아웃 세트 전환 (커스텀 + 기본 2/3/4분할 템플릿) -->
+            <Button x:Name="LayoutSwitchRow"
+                    Click="OnCycleLayoutClick"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Cursor="Hand"
+                    Margin="0,2,0,0"
+                    HorizontalContentAlignment="Stretch"
+                    ToolTip="클릭하여 활성 스냅 레이아웃 세트를 순환 전환합니다">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="RowBg" Background="Transparent" CornerRadius="8" Padding="10,7">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="레이아웃 세트"
+                                           FontSize="12.5"
+                                           Foreground="{DynamicResource Ink80Brush}"
+                                           VerticalAlignment="Center" />
+                                <Border Grid.Column="1"
+                                        Background="{DynamicResource ParchmentBrush}"
+                                        BorderBrush="{DynamicResource HairlineBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="5"
+                                        Padding="7,2"
+                                        MaxWidth="136">
+                                    <TextBlock x:Name="ActiveLayoutText"
+                                               Text="내 지정 영역 ↻"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis"
+                                               Foreground="{DynamicResource PrimaryBrush}" />
+                                </Border>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="RowBg" Property="Background" Value="{DynamicResource NavHoverBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+
             <!-- v1.2: 빠른 프로필 전환 (2개 이상일 때 표시) -->
             <Button x:Name="ProfileSwitchRow"
                     Visibility="Collapsed"
@@ -130,11 +176,13 @@
                                         BorderBrush="{DynamicResource HairlineBrush}"
                                         BorderThickness="1"
                                         CornerRadius="5"
-                                        Padding="7,2">
+                                        Padding="7,2"
+                                        MaxWidth="136">
                                     <TextBlock x:Name="ActiveProfileText"
                                                Text="설정 1 ↻"
                                                FontSize="12"
                                                FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis"
                                                Foreground="{DynamicResource PrimaryBrush}" />
                                 </Border>
                             </Grid>

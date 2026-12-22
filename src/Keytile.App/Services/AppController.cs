@@ -7,7 +7,9 @@ namespace Keytile.App.Services;
 
 /// <summary>
 /// Central application orchestrator uniting services, tray, hotkeys, drag-snap,
-/// multi-profile switching, Undo/Cycle/Monitor transfer, theme engine, OSD toast, and lazy MainWindow lifecycle.
+/// multi-profile & multi-layout switching, per-monitor layout mapping,
+/// WinHotKey/PowerToys conflict detection, Undo/Cycle/Monitor transfer, theme engine,
+/// OSD toast, and lazy MainWindow lifecycle.
 /// </summary>
 public sealed class AppController : IDisposable
 {
@@ -28,18 +30,21 @@ public sealed class AppController : IDisposable
     public DragSnapService DragSnap { get; }
     public StartupService StartupService { get; }
     public PowerToysDetector PowerToysDetector { get; }
+    public WinHotKeyConflictDetector WinHotKeyDetector { get; }
     public SingleInstanceService SingleInstance { get; }
 
     public bool IsElevated { get; }
     public ProtectedPathStatus ProtectedPath { get; }
     public PowerToysDetectionResult LastPowerToysResult { get; private set; } =
         new(PowerToysConflictStatus.NoConflict, string.Empty);
+    public WinHotKeyScanResult LastWinHotKeyScan { get; private set; } = WinHotKeyScanResult.Empty;
 
     private readonly Dispatcher _uiDispatcher;
     private MainWindow? _mainWindow;
     private nint _mainWindowHwnd;
     private TrayPopupWindow? _trayPopup;
     private OsdToastWindow? _osdToast;
+    private string _lastWarnedWinHotKeyFingerprint = string.Empty;
     private bool _disposed;
 
     public event Action? StateChanged;
@@ -78,22 +83,23 @@ public sealed class AppController : IDisposable
             WindowFilter,
             PlacementDispatcher,
             OverlayManager,
-            () => ConfigService.Current.CustomZones,
+            monitor => ConfigService.Current.ResolveLayoutForMonitor(monitor).Zones,
             () =>
             {
                 var g = ConfigService.Current.General;
-                return new DragSnapOptions(g.SnapMode, g.SnapToNearestZone, g.EnableAdjacentZoneMerge, g.ScreenMarginPx);
+                return new DragSnapOptions(g.SnapMode, g.SnapToNearestZone, g.EnableAdjacentZoneMerge, g.ScreenMarginPx, g.WindowGapPx);
             },
             Diagnostics);
         StartupService = new StartupService(Diagnostics);
         PowerToysDetector = new PowerToysDetector();
+        WinHotKeyDetector = new WinHotKeyConflictDetector();
 
         WireEvents();
     }
 
     public void Start(bool startMinimized)
     {
-        // 1. Cold-start config load (with automatic v1->v2 migration & corruption quarantine)
+        // 1. Cold-start config load (with automatic v1->v2->v3 migration & corruption quarantine)
         var loadResult = ConfigService.Load();
         if (loadResult.Status is ConfigLoadStatus.CorruptedWithBackupAvailable or ConfigLoadStatus.CorruptedNoBackup)
         {
@@ -142,13 +148,14 @@ public sealed class AppController : IDisposable
             ShowSettingsWindow();
         }
 
-        // 6. Run PowerToys detection asynchronously once at startup (if Snap is ON)
+        // 6. Run PowerToys & WinHotKey conflict checks asynchronously once at startup
         if (ConfigService.Current.General.EnableShiftDragSnapBeta)
         {
             RunPowerToysCheckAsync(triggeredByUserToggle: false);
         }
+        RunWinHotKeyCheckAsync(allowPopup: true);
 
-        Diagnostics.Info("App", $"Keytile v1.2 started (elevated={IsElevated}, minimized={startMinimized}, taskbarFilter={MessageWindow.TaskbarCreatedFilterAllowed}).");
+        Diagnostics.Info("App", $"Keytile v1.3 started (elevated={IsElevated}, minimized={startMinimized}, taskbarFilter={MessageWindow.TaskbarCreatedFilterAllowed}).");
     }
 
     public void ShowSettingsWindow(int? selectTabIndex = null)
@@ -218,6 +225,28 @@ public sealed class AppController : IDisposable
         StateChanged?.Invoke();
     }
 
+    public void SetWinHotKeyConflictCheckEnabled(bool enabled)
+    {
+        ConfigService.Current.General.EnableWinHotKeyConflictCheck = enabled;
+        if (enabled)
+            ConfigService.Current.General.SuppressWinHotKeyWarning = false;
+
+        ConfigService.RequestSave();
+        if (enabled)
+        {
+            _lastWarnedWinHotKeyFingerprint = string.Empty;
+            RunWinHotKeyCheckAsync(allowPopup: true);
+        }
+        else
+        {
+            StateChanged?.Invoke();
+        }
+    }
+
+    // =========================================================================
+    // Shortcut Profile Management (v1.2)
+    // =========================================================================
+
     public void SwitchProfile(string profileId, bool showToast = false)
     {
         var profiles = ConfigService.Current.ShortcutProfiles;
@@ -228,6 +257,7 @@ public sealed class AppController : IDisposable
         ConfigService.Current.ActiveProfileId = target.Id;
         ConfigService.Current.SyncActiveProfileToLegacySplitHotkeys();
         NotifyConfigMutated(reconcileHotkeys: true);
+        RunWinHotKeyCheckAsync(allowPopup: true);
 
         if (showToast)
             ShowOsd($"프로필: {target.Name}", MonitorService.GetPrimaryMonitor());
@@ -282,6 +312,212 @@ public sealed class AppController : IDisposable
         return true;
     }
 
+    // =========================================================================
+    // Multi-Layout Set & Per-Monitor Mapping Management (v1.3)
+    // =========================================================================
+
+    public void SwitchLayout(string layoutId, bool showToast = false)
+    {
+        var cfg = ConfigService.Current;
+        var target = cfg.FindLayoutById(layoutId);
+        if (target is null)
+            return;
+
+        cfg.ActiveLayoutId = target.Id;
+        cfg.SyncActiveLayoutToLegacyCustomZones();
+        NotifyConfigMutated(reconcileHotkeys: true);
+
+        if (showToast)
+        {
+            string label = target.IsBuiltInTemplate ? LayoutTemplates.GetShortName(target.Id) : target.Name;
+            ShowOsd($"레이아웃: {label}", MonitorService.GetPrimaryMonitor());
+        }
+    }
+
+    public LayoutSet AddLayoutSet(string name, LayoutSet? cloneFrom = null, bool activateGlobally = true)
+    {
+        var cfg = ConfigService.Current;
+        string newId = $"layout-{Guid.NewGuid():N}"[..16];
+        LayoutSet created;
+
+        if (cloneFrom is not null)
+        {
+            created = cloneFrom.DeepClone(newId: newId, newName: name, clearHotkeys: true);
+        }
+        else
+        {
+            created = new LayoutSet
+            {
+                Id = newId,
+                Name = name,
+                SwitchHotkey = null,
+                Zones =
+                [
+                    new CustomZone
+                    {
+                        Id = $"zone-{Guid.NewGuid():N}"[..17],
+                        Name = "영역 1",
+                        Order = 0,
+                        Unit = ZoneUnit.Percentage,
+                        X = 10.0,
+                        Y = 10.0,
+                        Width = 80.0,
+                        Height = 80.0,
+                        EnableDragSnap = true,
+                        AccentColor = CustomZone.DefaultAccentColor,
+                        Hotkey = null
+                    }
+                ]
+            };
+        }
+
+        cfg.LayoutSets.Add(created);
+        if (activateGlobally)
+            cfg.ActiveLayoutId = created.Id;
+        cfg.SyncActiveLayoutToLegacyCustomZones();
+        NotifyConfigMutated(reconcileHotkeys: true);
+        return created;
+    }
+
+    public bool RenameLayoutSet(string layoutId, string newName)
+    {
+        if (LayoutTemplates.IsBuiltInTemplateId(layoutId))
+            return false;
+
+        string trimmed = (newName ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(trimmed))
+            return false;
+        if (trimmed.Length > 32)
+            trimmed = trimmed[..32];
+
+        var layout = ConfigService.Current.LayoutSets
+            .FirstOrDefault(l => string.Equals(l.Id, layoutId, StringComparison.Ordinal));
+        if (layout is null)
+            return false;
+
+        layout.Name = trimmed;
+        NotifyConfigMutated(reconcileHotkeys: false);
+        return true;
+    }
+
+    public bool DeleteLayoutSet(string layoutId)
+    {
+        if (LayoutTemplates.IsBuiltInTemplateId(layoutId))
+            return false;
+
+        var cfg = ConfigService.Current;
+        if (cfg.LayoutSets.Count <= 1)
+            return false;
+
+        int idx = cfg.LayoutSets.FindIndex(l => string.Equals(l.Id, layoutId, StringComparison.Ordinal));
+        if (idx < 0)
+            return false;
+
+        cfg.LayoutSets.RemoveAt(idx);
+
+        // Clean up any monitor bindings pointing to the deleted layout
+        foreach (var monKey in cfg.MonitorLayoutBindings.Keys.ToList())
+        {
+            if (string.Equals(cfg.MonitorLayoutBindings[monKey], layoutId, StringComparison.Ordinal))
+                cfg.MonitorLayoutBindings.Remove(monKey);
+        }
+
+        if (string.Equals(cfg.ActiveLayoutId, layoutId, StringComparison.Ordinal))
+        {
+            var next = cfg.LayoutSets[Math.Min(idx, cfg.LayoutSets.Count - 1)];
+            cfg.ActiveLayoutId = next.Id;
+        }
+        cfg.SyncActiveLayoutToLegacyCustomZones();
+        NotifyConfigMutated(reconcileHotkeys: true);
+        return true;
+    }
+
+    public void SetMonitorLayoutBinding(string monitorDeviceName, string? layoutId)
+    {
+        if (string.IsNullOrWhiteSpace(monitorDeviceName))
+            return;
+
+        var cfg = ConfigService.Current;
+        if (string.IsNullOrWhiteSpace(layoutId))
+        {
+            cfg.MonitorLayoutBindings.Remove(monitorDeviceName);
+        }
+        else if (cfg.FindLayoutById(layoutId) is not null)
+        {
+            cfg.MonitorLayoutBindings[monitorDeviceName] = layoutId;
+        }
+
+        NotifyConfigMutated(reconcileHotkeys: false);
+    }
+
+    // =========================================================================
+    // WinHotKey Conflict Detection & Modal (v1.3)
+    // =========================================================================
+
+    public void RefreshWinHotKeyScanSync()
+    {
+        if (_disposed) return;
+        LastWinHotKeyScan = WinHotKeyDetector.Detect(ConfigService.Current);
+    }
+
+    public void ShowWinHotKeyWarningModal(Window? owner = null)
+    {
+        RefreshWinHotKeyScanSync();
+        if (!LastWinHotKeyScan.HasConflicts)
+            return;
+
+        var dlg = new WinHotKeyWarningDialog(
+            LastWinHotKeyScan.Conflicts,
+            initialSuppress: ConfigService.Current.General.SuppressWinHotKeyWarning);
+
+        var resolvedOwner = owner ?? (_mainWindow is not null && _mainWindow.IsVisible ? _mainWindow : null);
+        if (resolvedOwner is not null)
+            dlg.Owner = resolvedOwner;
+
+        dlg.ShowDialog();
+        if (dlg.SuppressFutureWarnings != ConfigService.Current.General.SuppressWinHotKeyWarning)
+        {
+            ConfigService.Current.General.SuppressWinHotKeyWarning = dlg.SuppressFutureWarnings;
+            ConfigService.RequestSave();
+        }
+
+        if (dlg.GoToSettingsRequested)
+        {
+            ShowSettingsWindow(selectTabIndex: dlg.SuggestedTabIndex);
+        }
+    }
+
+    private void RunWinHotKeyCheckAsync(bool allowPopup)
+    {
+        var snapshot = ConfigService.Current.DeepClone();
+        _ = Task.Run(() =>
+        {
+            var scan = WinHotKeyDetector.Detect(snapshot);
+            LastWinHotKeyScan = scan;
+
+            _uiDispatcher.BeginInvoke(() =>
+            {
+                if (_disposed) return;
+                StateChanged?.Invoke();
+
+                if (!allowPopup ||
+                    !ConfigService.Current.General.EnableWinHotKeyConflictCheck ||
+                    ConfigService.Current.General.SuppressWinHotKeyWarning ||
+                    !scan.HasConflicts)
+                {
+                    return;
+                }
+
+                string fp = scan.ConflictFingerprint;
+                if (string.Equals(fp, _lastWarnedWinHotKeyFingerprint, StringComparison.Ordinal))
+                    return;
+
+                _lastWarnedWinHotKeyFingerprint = fp;
+                ShowWinHotKeyWarningModal();
+            });
+        });
+    }
+
     public (bool Success, string Message) ImportConfigFromFile(string filePath)
     {
         var (ok, imported, warnings, err) = ConfigService.TryImportFromFile(filePath);
@@ -292,6 +528,8 @@ public sealed class AppController : IDisposable
         ThemeManager.Apply(ConfigService.Current.General.Theme);
         DragSnap.SetEnabled(ConfigService.Current.General.EnableShiftDragSnapBeta);
         HotkeyService.Reconcile(ConfigService.Current);
+        _lastWarnedWinHotKeyFingerprint = string.Empty;
+        RunWinHotKeyCheckAsync(allowPopup: true);
         StateChanged?.Invoke();
 
         string suffix = warnings.Count > 0 ? $" (일부 항목 {warnings.Count}건 자동 정규화)" : string.Empty;
@@ -301,8 +539,12 @@ public sealed class AppController : IDisposable
     public void NotifyConfigMutated(bool reconcileHotkeys)
     {
         ConfigService.Current.SyncActiveProfileToLegacySplitHotkeys();
+        ConfigService.Current.SyncActiveLayoutToLegacyCustomZones();
         if (reconcileHotkeys)
+        {
             HotkeyService.Reconcile(ConfigService.Current);
+            LastWinHotKeyScan = WinHotKeyDetector.Detect(ConfigService.Current);
+        }
 
         ConfigService.RequestSave();
         StateChanged?.Invoke();
@@ -422,6 +664,17 @@ public sealed class AppController : IDisposable
 
         var gen = ConfigService.Current.General;
 
+        if (!string.IsNullOrEmpty(target.LayoutSwitchId))
+        {
+            string targetId = target.LayoutSwitchId;
+            _uiDispatcher.BeginInvoke(() =>
+            {
+                if (!_disposed)
+                    SwitchLayout(targetId, showToast: true);
+            });
+            return;
+        }
+
         if (target.SplitPresetId.HasValue)
         {
             var requested = target.SplitPresetId.Value;
@@ -451,7 +704,8 @@ public sealed class AppController : IDisposable
         }
         else if (!string.IsNullOrEmpty(target.CustomZoneId))
         {
-            var zone = ConfigService.Current.CustomZones
+            var activeLayout = ConfigService.Current.GetActiveLayout();
+            var zone = activeLayout.Zones
                 .FirstOrDefault(z => string.Equals(z.Id, target.CustomZoneId, StringComparison.Ordinal));
             if (zone is not null)
             {
@@ -493,10 +747,13 @@ public sealed class AppController : IDisposable
         var popup = new TrayPopupWindow(
             isElevated: IsElevated,
             isSnapEnabled: cfg.General.EnableShiftDragSnapBeta,
+            layouts: cfg.GetAllSelectableLayouts(),
+            activeLayoutId: cfg.GetActiveLayout().Id,
             profiles: cfg.ShortcutProfiles,
             activeProfileId: cfg.GetActiveProfile().Id,
             openSettings: () => ShowSettingsWindow(),
             setSnapEnabled: enabled => SetShiftDragSnapEnabled(enabled, fromUserToggle: true),
+            switchLayout: id => SwitchLayout(id, showToast: true),
             switchProfile: id => SwitchProfile(id, showToast: true),
             exitApp: ShutdownApplication);
 

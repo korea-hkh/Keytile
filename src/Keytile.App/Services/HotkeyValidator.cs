@@ -184,7 +184,9 @@ public static class HotkeyValidator
         SplitPresetId? excludeSplit = null,
         string? excludeZoneId = null,
         bool winKeyPressed = false,
-        UtilityActionId? excludeUtility = null)
+        UtilityActionId? excludeUtility = null,
+        string? excludeLayoutSwitchId = null,
+        string? targetLayoutId = null)
     {
         var baseResult = Validate(candidate, winKeyPressed);
         if (!baseResult.IsValid)
@@ -225,7 +227,54 @@ public static class HotkeyValidator
             }
         }
 
-        foreach (var zone in config.CustomZones)
+        // Check all layout switch hotkeys (custom layouts + built-in split templates)
+        foreach (var layout in config.LayoutSets)
+        {
+            if (excludeLayoutSwitchId is not null && string.Equals(layout.Id, excludeLayoutSwitchId, StringComparison.Ordinal))
+                continue;
+            if (layout.SwitchHotkey is not null && layout.SwitchHotkey.GetCanonicalSignature() == sig)
+            {
+                string label = $"레이아웃 전환 ({layout.Name})";
+                return HotkeyValidationResult.Invalid(
+                    HotkeyValidationError.DuplicateBinding,
+                    $"'{label}'에서 이미 사용 중인 단축키입니다.",
+                    label);
+            }
+        }
+
+        foreach (var tpl in LayoutTemplates.All)
+        {
+            if (excludeLayoutSwitchId is not null && string.Equals(tpl.Id, excludeLayoutSwitchId, StringComparison.Ordinal))
+                continue;
+            if (config.BuiltInTemplateHotkeys.TryGetValue(tpl.Id, out var hk) &&
+                hk is not null &&
+                hk.GetCanonicalSignature() == sig)
+            {
+                string label = $"레이아웃 전환 ({LayoutTemplates.GetShortName(tpl.Id)})";
+                return HotkeyValidationResult.Invalid(
+                    HotkeyValidationError.DuplicateBinding,
+                    $"'{label}'에서 이미 사용 중인 단축키입니다.",
+                    label);
+            }
+        }
+
+        // Check zones in the target layout (or active custom layout / legacy CustomZones)
+        IEnumerable<CustomZone> zonesToCheck;
+        if (!string.IsNullOrEmpty(targetLayoutId))
+        {
+            zonesToCheck = config.FindLayoutById(targetLayoutId)?.Zones ?? [];
+        }
+        else if (config.LayoutSets.Count > 0)
+        {
+            var activeLay = config.GetActiveLayout();
+            zonesToCheck = activeLay.IsBuiltInTemplate ? [] : activeLay.Zones;
+        }
+        else
+        {
+            zonesToCheck = config.CustomZones;
+        }
+
+        foreach (var zone in zonesToCheck)
         {
             if (excludeZoneId is not null && string.Equals(zone.Id, excludeZoneId, StringComparison.Ordinal))
                 continue;
