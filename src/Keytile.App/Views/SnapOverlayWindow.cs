@@ -30,6 +30,8 @@ internal sealed class SnapOverlayCanvas : FrameworkElement
     private MonitorSnapshot? _monitor;
     private IReadOnlyList<(CustomZone Zone, PixelRect Rect)> _zones = [];
     private string? _highlightedZoneId;
+    private PixelRect? _mergedRect;
+    private string? _mergedLabel;
     private SnapOverlayRenderMode _renderMode = SnapOverlayRenderMode.ZonesOverlay;
 
     private static bool _textPipelineWarmed;
@@ -52,12 +54,16 @@ internal sealed class SnapOverlayCanvas : FrameworkElement
         MonitorSnapshot monitor,
         IReadOnlyList<(CustomZone Zone, PixelRect Rect)> zones,
         string? highlightedZoneId,
-        SnapOverlayRenderMode mode = SnapOverlayRenderMode.ZonesOverlay)
+        SnapOverlayRenderMode mode = SnapOverlayRenderMode.ZonesOverlay,
+        PixelRect? mergedRect = null,
+        string? mergedLabel = null)
     {
         _monitor = monitor;
         _zones = zones;
         _highlightedZoneId = highlightedZoneId;
         _renderMode = mode;
+        _mergedRect = mergedRect;
+        _mergedLabel = mergedLabel;
         InvalidateVisual();
     }
 
@@ -66,6 +72,8 @@ internal sealed class SnapOverlayCanvas : FrameworkElement
         _monitor = null;
         _zones = [];
         _highlightedZoneId = null;
+        _mergedRect = null;
+        _mergedLabel = null;
         InvalidateVisual();
     }
 
@@ -152,9 +160,41 @@ internal sealed class SnapOverlayCanvas : FrameworkElement
             DrawZone(dc, item.Zone, item.Rect, work, scaleX, scaleY, dpi, isHighlighted: false);
         }
 
-        if (hoveredItem is not null)
+        if (hoveredItem is not null && !_mergedRect.HasValue)
         {
             DrawZone(dc, hoveredItem.Value.Zone, hoveredItem.Value.Rect, work, scaleX, scaleY, dpi, isHighlighted: true);
+        }
+
+        // v1.2: Draw Shift+Ctrl merged union rectangle prominently on top
+        if (_mergedRect.HasValue && !_mergedRect.Value.IsEmpty)
+        {
+            var mergedDip = ToDipRect(_mergedRect.Value, work, scaleX, scaleY);
+            var drawRect = new Rect(
+                mergedDip.X + 2,
+                mergedDip.Y + 2,
+                Math.Max(4, mergedDip.Width - 4),
+                Math.Max(4, mergedDip.Height - 4));
+
+            dc.DrawRoundedRectangle(HoverFillBrush, HoverPen, drawRect, 10, 10);
+
+            string labelText = _mergedLabel ?? "병합 영역";
+            var formatted = new FormattedText(
+                labelText,
+                CultureInfo.CurrentUICulture,
+                FlowDirection.LeftToRight,
+                LabelTypeface,
+                14.0,
+                Brushes.White,
+                dpi);
+            double pillW = Math.Min(drawRect.Width - 16, formatted.Width + 24);
+            double pillH = formatted.Height + 10;
+            if (pillW > 20 && drawRect.Height >= pillH + 8)
+            {
+                double pillX = drawRect.X + (drawRect.Width - pillW) / 2.0;
+                double pillY = drawRect.Y + (drawRect.Height - pillH) / 2.0;
+                dc.DrawRoundedRectangle(HoverPillBgBrush, null, new Rect(pillX, pillY, pillW, pillH), pillH / 2.0, pillH / 2.0);
+                dc.DrawText(formatted, new Point(pillX + (pillW - formatted.Width) / 2.0, pillY + 5));
+            }
         }
     }
 
@@ -288,13 +328,15 @@ public sealed class SnapOverlayWindow : Window
         MonitorSnapshot monitor,
         IReadOnlyList<(CustomZone Zone, PixelRect Rect)> zones,
         string? highlightedZoneId,
-        SnapOverlayRenderMode mode = SnapOverlayRenderMode.ZonesOverlay)
+        SnapOverlayRenderMode mode = SnapOverlayRenderMode.ZonesOverlay,
+        PixelRect? mergedRect = null,
+        string? mergedLabel = null)
     {
         if (_hwnd == 0)
             PreWarm();
 
         var work = monitor.WorkArea;
-        _canvas.UpdateScene(monitor, zones, highlightedZoneId, mode);
+        _canvas.UpdateScene(monitor, zones, highlightedZoneId, mode, mergedRect, mergedLabel);
 
         if (!_isExpanded || _lastBounds != work || _isInSpotlightBand)
         {

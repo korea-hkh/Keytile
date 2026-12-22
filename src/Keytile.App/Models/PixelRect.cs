@@ -49,6 +49,26 @@ public readonly record struct PixelRect(int Left, int Top, int Right, int Bottom
     public PixelRect Offset(int dx, int dy) =>
         new(Left + dx, Top + dy, Right + dx, Bottom + dy);
 
+    public static PixelRect Union(PixelRect a, PixelRect b)
+    {
+        if (a.IsEmpty) return b;
+        if (b.IsEmpty) return a;
+        return new PixelRect(
+            Math.Min(a.Left, b.Left),
+            Math.Min(a.Top, b.Top),
+            Math.Max(a.Right, b.Right),
+            Math.Max(a.Bottom, b.Bottom));
+    }
+
+    public double DistanceSquaredToPoint(int x, int y)
+    {
+        int clampedX = Math.Clamp(x, Left, Math.Max(Left, Right - 1));
+        int clampedY = Math.Clamp(y, Top, Math.Max(Top, Bottom - 1));
+        double dx = x - clampedX;
+        double dy = y - clampedY;
+        return dx * dx + dy * dy;
+    }
+
     public override string ToString() =>
         $"[{Left},{Top} - {Right},{Bottom}] ({Width}x{Height})";
 }

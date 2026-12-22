@@ -11,9 +11,9 @@ public sealed record ConfigValidationReport(
 }
 
 /// <summary>
-/// Semantic sanitizer for deserialized AppConfig objects:
-/// fixes negative/zero dimensions, out-of-range percentages, duplicate zone IDs,
-/// invalid hex colors, and policy-violating or duplicate hotkeys.
+/// Semantic sanitizer for deserialized AppConfig objects (v1 & v2):
+/// normalizes profiles, utility hotkeys, gap/margin/theme/excluded apps,
+/// zone bounds, duplicate IDs, colors, and policy-violating or duplicate hotkeys.
 /// </summary>
 public static partial class ConfigValidator
 {
@@ -29,56 +29,138 @@ public static partial class ConfigValidator
 
         config.SchemaVersion = Math.Max(AppConfig.CurrentSchemaVersion, config.SchemaVersion);
         config.General ??= new GeneralSettings();
-        config.SplitHotkeys ??= SplitPresets.CreateDefaultHotkeys();
         config.CustomZones ??= [];
+        config.ShortcutProfiles ??= [];
 
-        // Ensure all 13 split presets exist as keys
-        foreach (var preset in SplitPresets.All)
+        // If caller mutated legacy config.SplitHotkeys directly (e.g., v1 test or unmigrated object), adopt it when profiles empty or single default
+        if (config.ShortcutProfiles.Count == 0)
         {
-            if (!config.SplitHotkeys.ContainsKey(preset.Id))
+            var prof = ShortcutProfile.CreateDefault();
+            if (config.SplitHotkeys is not null)
+                prof.SplitHotkeys = new Dictionary<SplitPresetId, HotkeyBinding?>(config.SplitHotkeys);
+            config.ShortcutProfiles.Add(prof);
+            config.ActiveProfileId = prof.Id;
+        }
+        else if (config.SplitHotkeys is not null &&
+                 config.ShortcutProfiles.Count == 1 &&
+                 !ReferenceEquals(config.SplitHotkeys, config.ShortcutProfiles[0].SplitHotkeys))
+        {
+            // Keep explicit v1-style SplitHotkeys mutations honored when single profile
+            bool differs = config.SplitHotkeys.Any(kv =>
+                !config.ShortcutProfiles[0].SplitHotkeys.TryGetValue(kv.Key, out var existing) ||
+                !Equals(existing, kv.Value));
+            if (differs)
             {
-                config.SplitHotkeys[preset.Id] = null;
+                config.ShortcutProfiles[0].SplitHotkeys = new Dictionary<SplitPresetId, HotkeyBinding?>(config.SplitHotkeys);
             }
         }
 
-        // Remove any unknown enum values
+        // Validate shortcut profiles
+        var seenProfileIds = new HashSet<string>(StringComparer.Ordinal);
         var validPresetIds = SplitPresets.All.Select(p => p.Id).ToHashSet();
-        foreach (var key in config.SplitHotkeys.Keys.ToList())
+        var validUtilityIds = UtilityActions.All.Select(a => a.Id).ToHashSet();
+
+        foreach (var profile in config.ShortcutProfiles)
         {
-            if (!validPresetIds.Contains(key))
+            if (string.IsNullOrWhiteSpace(profile.Id) || !seenProfileIds.Add(profile.Id))
             {
-                config.SplitHotkeys.Remove(key);
-                warnings.Add($"Removed unknown split preset key: {key}.");
+                profile.Id = $"profile-{Guid.NewGuid():N}"[..16];
+                seenProfileIds.Add(profile.Id);
+                warnings.Add($"Replaced duplicate/missing profile ID with '{profile.Id}'.");
+            }
+
+            if (string.IsNullOrWhiteSpace(profile.Name))
+                profile.Name = "단축키 프로필";
+            else if (profile.Name.Length > 32)
+                profile.Name = profile.Name[..32];
+
+            profile.SplitHotkeys ??= SplitPresets.CreateEmptyHotkeys();
+            profile.UtilityHotkeys ??= UtilityActions.CreateEmptyHotkeys();
+
+            foreach (var preset in SplitPresets.All)
+            {
+                if (!profile.SplitHotkeys.ContainsKey(preset.Id))
+                    profile.SplitHotkeys[preset.Id] = null;
+            }
+            foreach (var key in profile.SplitHotkeys.Keys.ToList())
+            {
+                if (!validPresetIds.Contains(key))
+                {
+                    profile.SplitHotkeys.Remove(key);
+                    warnings.Add($"Removed unknown split preset key: {key}.");
+                }
+            }
+
+            foreach (var util in UtilityActions.All)
+            {
+                if (!profile.UtilityHotkeys.ContainsKey(util.Id))
+                    profile.UtilityHotkeys[util.Id] = null;
+            }
+            foreach (var key in profile.UtilityHotkeys.Keys.ToList())
+            {
+                if (!validUtilityIds.Contains(key))
+                {
+                    profile.UtilityHotkeys.Remove(key);
+                    warnings.Add($"Removed unknown utility action key: {key}.");
+                }
+            }
+
+            // Validate hotkeys within each profile
+            var profileUsedSigs = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var preset in SplitPresets.All)
+            {
+                var binding = profile.SplitHotkeys[preset.Id];
+                if (binding is null) continue;
+                var normalized = new HotkeyBinding(binding.Modifiers, binding.VirtualKey, binding.KeyName);
+                var validation = HotkeyValidator.Validate(normalized);
+                if (!validation.IsValid)
+                {
+                    profile.SplitHotkeys[preset.Id] = null;
+                    warnings.Add($"Cleared invalid split hotkey for {preset.Id}: {validation.Error}.");
+                }
+                else if (!profileUsedSigs.Add(normalized.GetCanonicalSignature()))
+                {
+                    profile.SplitHotkeys[preset.Id] = null;
+                    warnings.Add($"Cleared duplicate split hotkey for {preset.Id}.");
+                }
+                else
+                {
+                    profile.SplitHotkeys[preset.Id] = normalized;
+                }
+            }
+
+            foreach (var util in UtilityActions.All)
+            {
+                var binding = profile.UtilityHotkeys[util.Id];
+                if (binding is null) continue;
+                var normalized = new HotkeyBinding(binding.Modifiers, binding.VirtualKey, binding.KeyName);
+                var validation = HotkeyValidator.Validate(normalized);
+                if (!validation.IsValid)
+                {
+                    profile.UtilityHotkeys[util.Id] = null;
+                    warnings.Add($"Cleared invalid utility hotkey for {util.Id}: {validation.Error}.");
+                }
+                else if (!profileUsedSigs.Add(normalized.GetCanonicalSignature()))
+                {
+                    profile.UtilityHotkeys[util.Id] = null;
+                    warnings.Add($"Cleared duplicate utility hotkey for {util.Id}.");
+                }
+                else
+                {
+                    profile.UtilityHotkeys[util.Id] = normalized;
+                }
             }
         }
 
-        var usedSignatures = new HashSet<string>(StringComparer.Ordinal);
+        // Sync active profile and collect active signatures for zone deduplication
+        var activeProfile = config.GetActiveProfile();
+        config.SyncActiveProfileToLegacySplitHotkeys();
 
-        // Validate split hotkeys
-        foreach (var preset in SplitPresets.All)
-        {
-            var binding = config.SplitHotkeys[preset.Id];
-            if (binding is null) continue;
-
-            var normalized = new HotkeyBinding(binding.Modifiers, binding.VirtualKey, binding.KeyName);
-            var validation = HotkeyValidator.Validate(normalized);
-            if (!validation.IsValid)
-            {
-                config.SplitHotkeys[preset.Id] = null;
-                warnings.Add($"Cleared invalid split hotkey for {preset.Id}: {validation.Error}.");
-                continue;
-            }
-
-            string sig = normalized.GetCanonicalSignature();
-            if (!usedSignatures.Add(sig))
-            {
-                config.SplitHotkeys[preset.Id] = null;
-                warnings.Add($"Cleared duplicate split hotkey for {preset.Id}.");
-                continue;
-            }
-
-            config.SplitHotkeys[preset.Id] = normalized;
-        }
+        var activeSignatures = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var b in activeProfile.SplitHotkeys.Values)
+            if (b is not null) activeSignatures.Add(b.GetCanonicalSignature());
+        foreach (var b in activeProfile.UtilityHotkeys.Values)
+            if (b is not null) activeSignatures.Add(b.GetCanonicalSignature());
 
         // Validate and normalize custom zones
         var seenZoneIds = new HashSet<string>(StringComparer.Ordinal);
@@ -110,10 +192,7 @@ public static partial class ConfigValidator
                 warnings.Add($"Truncated long name on zone '{zone.Id}'.");
             }
 
-            if (zone.Order != i)
-            {
-                zone.Order = i;
-            }
+            zone.Order = i;
 
             if (!Enum.IsDefined(zone.Unit))
             {
@@ -138,7 +217,7 @@ public static partial class ConfigValidator
                     zone.Hotkey = null;
                     warnings.Add($"Cleared invalid hotkey on zone '{zone.Id}': {validation.Error}.");
                 }
-                else if (!usedSignatures.Add(normalized.GetCanonicalSignature()))
+                else if (!activeSignatures.Add(normalized.GetCanonicalSignature()))
                 {
                     zone.Hotkey = null;
                     warnings.Add($"Cleared duplicate hotkey on zone '{zone.Id}'.");
@@ -152,13 +231,56 @@ public static partial class ConfigValidator
 
         config.CustomZones = orderedZones;
 
-        if (!Enum.IsDefined(config.General.StartupMode))
+        // Validate general v1.2 settings
+        var gen = config.General;
+        if (!Enum.IsDefined(gen.StartupMode))
         {
-            config.General.StartupMode = StartupMode.None;
+            gen.StartupMode = StartupMode.None;
             warnings.Add("Reset invalid StartupMode to None.");
         }
+        if (!Enum.IsDefined(gen.Theme))
+        {
+            gen.Theme = ThemePreference.System;
+            warnings.Add("Reset invalid Theme to System.");
+        }
+        if (!Enum.IsDefined(gen.SnapMode))
+        {
+            gen.SnapMode = SnapActivationMode.HoldShift;
+            warnings.Add("Reset invalid SnapMode to HoldShift.");
+        }
+
+        int clampedGap = Math.Clamp(gen.WindowGapPx, 0, 32);
+        if (clampedGap != gen.WindowGapPx)
+        {
+            gen.WindowGapPx = clampedGap;
+            warnings.Add("Clamped WindowGapPx to 0..32.");
+        }
+
+        int clampedMargin = Math.Clamp(gen.ScreenMarginPx, 0, 32);
+        if (clampedMargin != gen.ScreenMarginPx)
+        {
+            gen.ScreenMarginPx = clampedMargin;
+            warnings.Add("Clamped ScreenMarginPx to 0..32.");
+        }
+
+        gen.ExcludedProcessNames = (gen.ExcludedProcessNames ?? [])
+            .Select(NormalizeProcessName)
+            .Where(s => !string.IsNullOrEmpty(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
         return new ConfigValidationReport(config, warnings);
+    }
+
+    public static string NormalizeProcessName(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return string.Empty;
+        string trimmed = raw.Trim();
+        if (trimmed.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            trimmed = trimmed[..^4];
+        return trimmed.Trim();
     }
 
     private static void NormalizeZoneDimensions(CustomZone zone, List<string> warnings)

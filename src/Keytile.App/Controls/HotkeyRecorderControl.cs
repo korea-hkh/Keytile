@@ -105,8 +105,13 @@ public sealed class HotkeyRecorderControl : Button
         VerticalContentAlignment = VerticalAlignment.Center;
 
         Template = SharedTemplate;
+        Loaded += (_, _) => UpdateAppearance();
+        ThemeManager.ThemeChanged += OnThemeChanged;
+        Unloaded += (_, _) => ThemeManager.ThemeChanged -= OnThemeChanged;
         UpdateAppearance();
     }
+
+    private void OnThemeChanged(bool _) => UpdateAppearance();
 
     protected override void OnClick()
     {
@@ -256,14 +261,17 @@ public sealed class HotkeyRecorderControl : Button
             ctrl.UpdateAppearance();
     }
 
+    private Brush ResolveBrush(string key, Brush fallback) =>
+        TryFindResource(key) as Brush ?? fallback;
+
     private void UpdateAppearance()
     {
         if (IsRecording)
         {
             Content = "키 조합 입력 중...";
-            Background = RecordingBg;
-            BorderBrush = RecordingBorder;
-            Foreground = RecordingFg;
+            Background = ResolveBrush("PrimaryTintBrush", RecordingBg);
+            BorderBrush = ResolveBrush("PrimaryFocusBrush", RecordingBorder);
+            Foreground = ResolveBrush("PrimaryBrush", RecordingFg);
             FontWeight = FontWeights.SemiBold;
             return;
         }
@@ -271,9 +279,9 @@ public sealed class HotkeyRecorderControl : Button
         if (Binding is null)
         {
             Content = EmptyPlaceholder;
-            Background = EmptyBg;
-            BorderBrush = EmptyBorder;
-            Foreground = EmptyFg;
+            Background = ResolveBrush("PearlBrush", EmptyBg);
+            BorderBrush = ResolveBrush("HairlineBrush", EmptyBorder);
+            Foreground = ResolveBrush("Ink48Brush", EmptyFg);
             FontWeight = FontWeights.Normal;
             return;
         }
@@ -281,18 +289,18 @@ public sealed class HotkeyRecorderControl : Button
         if (IsExternalConflict)
         {
             Content = $"⚠ {Binding.ToDisplayString()}";
-            Background = ConflictBg;
-            BorderBrush = ConflictBorder;
-            Foreground = ConflictBorder;
+            Background = ResolveBrush("WarnBgBrush", ConflictBg);
+            BorderBrush = ResolveBrush("WarnBrush", ConflictBorder);
+            Foreground = ResolveBrush("WarnBrush", ConflictBorder);
             FontWeight = FontWeights.SemiBold;
             ToolTip = "다른 프로그램이 이미 이 단축키를 사용 중입니다. 클릭하여 다른 조합으로 변경해 주세요.";
             return;
         }
 
         Content = Binding.ToDisplayString();
-        Background = AssignedBg;
-        BorderBrush = AssignedBorder;
-        Foreground = AssignedFg;
+        Background = ResolveBrush("CanvasBrush", AssignedBg);
+        BorderBrush = ResolveBrush("HairlineBrush", AssignedBorder);
+        Foreground = ResolveBrush("InkBrush", AssignedFg);
         FontWeight = FontWeights.SemiBold;
         ToolTip = "클릭하여 변경 · 취소: Esc · 해제: Backspace";
     }

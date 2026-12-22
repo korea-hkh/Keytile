@@ -3,12 +3,12 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:Keytile.App.Controls"
         Title="Keytile"
-        Width="920"
-        Height="610"
-        MinWidth="820"
-        MinHeight="540"
+        Width="940"
+        Height="630"
+        MinWidth="840"
+        MinHeight="560"
         WindowStartupLocation="CenterScreen"
-        Background="{StaticResource CanvasBrush}"
+        Background="{DynamicResource CanvasBrush}"
         FontFamily="{StaticResource KeytileFont}"
         PreviewKeyDown="OnWindowPreviewKeyDown">
 
@@ -20,9 +20,9 @@
     </WindowChrome.WindowChrome>
 
     <Border x:Name="OuterFrame"
-            BorderBrush="{StaticResource HairlineBrush}"
+            BorderBrush="{DynamicResource HairlineBrush}"
             BorderThickness="1"
-            Background="{StaticResource CanvasBrush}">
+            Background="{DynamicResource CanvasBrush}">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="40" />
@@ -31,8 +31,8 @@
 
             <!-- ===== Top Custom Titlebar (40 DIP) ===== -->
             <Border Grid.Row="0"
-                    Background="{StaticResource ParchmentBrush}"
-                    BorderBrush="{StaticResource HairlineBrush}"
+                    Background="{DynamicResource ParchmentBrush}"
+                    BorderBrush="{DynamicResource HairlineBrush}"
                     BorderThickness="0,0,0,1">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -42,9 +42,8 @@
 
                     <!-- Left Brand -->
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
-                        <!-- Keytile 3-pane geometric mark -->
                         <Grid Width="18" Height="18" Margin="0,0,8,0">
-                            <Border CornerRadius="4" Background="#1D1D1F" Padding="2.5">
+                            <Border CornerRadius="4" Background="{DynamicResource BrandTileBgBrush}" Padding="2.5">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="5*" />
@@ -58,8 +57,8 @@
                                             <RowDefinition Height="2" />
                                             <RowDefinition Height="5*" />
                                         </Grid.RowDefinitions>
-                                        <Border Grid.Row="0" Background="#4DA3FF" CornerRadius="1.2" />
-                                        <Border Grid.Row="2" Background="#FFFFFF" CornerRadius="1.2" Opacity="0.7" />
+                                        <Border Grid.Row="0" Background="#7CC0FF" CornerRadius="1.2" />
+                                        <Border Grid.Row="2" Background="#FFFFFF" CornerRadius="1.2" Opacity="0.72" />
                                     </Grid>
                                 </Grid>
                             </Border>
@@ -68,10 +67,10 @@
                         <TextBlock Text="Keytile"
                                    FontSize="13.5"
                                    FontWeight="SemiBold"
-                                   Foreground="{StaticResource InkBrush}"
+                                   Foreground="{DynamicResource InkBrush}"
                                    VerticalAlignment="Center" />
-                        <Border Background="#E8E8ED" CornerRadius="5" Padding="6,1" Margin="7,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="v1.1" FontSize="12" Foreground="{StaticResource Ink48Brush}" FontWeight="Medium" />
+                        <Border Background="{DynamicResource BadgeNeutralBgBrush}" CornerRadius="5" Padding="6,1" Margin="7,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="v1.2" FontSize="12" Foreground="{DynamicResource Ink48Brush}" FontWeight="Medium" />
                         </Border>
                     </StackPanel>
 
@@ -80,7 +79,7 @@
                         <TextBlock x:Name="SaveStatusText"
                                    Text="자동 저장됨"
                                    FontSize="12"
-                                   Foreground="{StaticResource Ink48Brush}"
+                                   Foreground="{DynamicResource Ink48Brush}"
                                    VerticalAlignment="Center"
                                    Margin="0,0,10,0" />
                         <Button Content="─" Style="{StaticResource CaptionButtonStyle}" Click="OnMinimizeClick" ToolTip="최소화" />
@@ -99,8 +98,8 @@
 
                 <!-- Left Sidebar -->
                 <Border Grid.Column="0"
-                        Background="{StaticResource ParchmentBrush}"
-                        BorderBrush="{StaticResource HairlineBrush}"
+                        Background="{DynamicResource ParchmentBrush}"
+                        BorderBrush="{DynamicResource HairlineBrush}"
                         BorderThickness="0,0,1,0"
                         Padding="10,14,10,12">
                     <Grid>
@@ -114,7 +113,7 @@
                             <TextBlock Text="메뉴"
                                        FontSize="12"
                                        FontWeight="SemiBold"
-                                       Foreground="{StaticResource Ink48Brush}"
+                                       Foreground="{DynamicResource Ink48Brush}"
                                        Margin="8,0,0,6" />
 
                             <RadioButton x:Name="NavSplits"
@@ -152,7 +151,6 @@
                                          Style="{StaticResource SidebarNavRadioStyle}"
                                          Checked="OnNavChecked">
                                 <StackPanel Orientation="Horizontal">
-                                    <!-- Gear / Cogwheel Icon -->
                                     <Path Data="M9.5,2.2 L10.3,4.0 C10.8,4.2 11.3,4.4 11.7,4.8 L13.5,4.1 L14.8,6.2 L13.3,7.5 C13.4,7.8 13.4,8.2 13.3,8.5 L14.8,9.8 L13.5,11.9 L11.7,11.2 C11.3,11.6 10.8,11.8 10.3,12.0 L9.5,13.8 L7.0,13.8 L6.2,12.0 C5.7,11.8 5.2,11.6 4.8,11.2 L3.0,11.9 L1.7,9.8 L3.2,8.5 C3.1,8.2 3.1,7.8 3.2,7.5 L1.7,6.2 L3.0,4.1 L4.8,4.8 C5.2,4.4 5.7,4.2 6.2,4.0 L7.0,2.2 Z M8.25,5.8 A2.2,2.2 0 1 0 8.25,10.2 A2.2,2.2 0 1 0 8.25,5.8 Z"
                                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
                                           StrokeThickness="1.2"
@@ -166,13 +164,12 @@
 
                         <!-- Bottom Compact Status Card (NO idle memory row) -->
                         <Border Grid.Row="1"
-                                Background="{StaticResource CanvasBrush}"
-                                BorderBrush="{StaticResource HairlineBrush}"
+                                Background="{DynamicResource CanvasBrush}"
+                                BorderBrush="{DynamicResource HairlineBrush}"
                                 BorderThickness="1"
                                 CornerRadius="10"
                                 Padding="10,9">
                             <StackPanel>
-                                <!-- Row 1: 권한 설정 ? + 일반 모드 / 관리자 모드 -->
                                 <Grid Margin="0,0,0,8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -181,7 +178,7 @@
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock Text="권한 설정"
                                                    FontSize="12"
-                                                   Foreground="{StaticResource Ink48Brush}"
+                                                   Foreground="{DynamicResource Ink48Brush}"
                                                    VerticalAlignment="Center" />
                                         <Border Style="{StaticResource HelpBadgeStyle}" Margin="4,0,0,0" Width="16" Height="16" CornerRadius="8">
                                             <Border.ToolTip>
@@ -193,7 +190,7 @@
                                                     </StackPanel>
                                                 </ToolTip>
                                             </Border.ToolTip>
-                                            <TextBlock Text="?" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Ink48Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            <TextBlock Text="?" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink48Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
                                     </StackPanel>
 
@@ -204,21 +201,20 @@
                                             Cursor="Hand"
                                             Padding="0">
                                         <Border x:Name="SidebarModeBadge"
-                                                Background="{StaticResource ParchmentBrush}"
+                                                Background="{DynamicResource ParchmentBrush}"
                                                 CornerRadius="5"
                                                 Padding="6,2">
                                             <TextBlock x:Name="SidebarModeText"
                                                        Text="일반 모드"
                                                        FontSize="12"
                                                        FontWeight="SemiBold"
-                                                       Foreground="{StaticResource InkBrush}" />
+                                                       Foreground="{DynamicResource InkBrush}" />
                                         </Border>
                                     </Button>
                                 </Grid>
 
-                                <Border Height="1" Background="{StaticResource DividerSoftBrush}" Margin="0,0,0,8" />
+                                <Border Height="1" Background="{DynamicResource DividerSoftBrush}" Margin="0,0,0,8" />
 
-                                <!-- Row 2: 스냅 기능 Toggle Switch -->
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -226,7 +222,7 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="스냅 기능"
                                                FontSize="12"
-                                               Foreground="{StaticResource Ink48Brush}"
+                                               Foreground="{DynamicResource Ink48Brush}"
                                                VerticalAlignment="Center" />
                                     <CheckBox x:Name="SidebarSnapToggle"
                                               Grid.Column="1"
@@ -239,89 +235,168 @@
                 </Border>
 
                 <!-- Right Content Views -->
-                <Grid Grid.Column="1" Background="{StaticResource CanvasBrush}">
+                <Grid Grid.Column="1" Background="{DynamicResource CanvasBrush}">
 
                     <!-- ========================================================= -->
-                    <!-- TAB 1: 기본 분할 단축키                                     -->
+                    <!-- TAB 1: 기본 분할 단축키 (Sticky Header/Error + Scroll Body) -->
                     <!-- ========================================================= -->
-                    <ScrollViewer x:Name="SplitsTabView"
-                                  VerticalScrollBarVisibility="Auto"
-                                  HorizontalScrollBarVisibility="Disabled"
-                                  Padding="22,18,22,20">
-                        <StackPanel>
-                            <!-- Header -->
-                            <Grid Margin="0,0,0,14">
+                    <Grid x:Name="SplitsTabView" Margin="22,16,22,14">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Row 0: Fixed Top Header (Title + ? | Profile Combo + 추가 + 삭제) + Sticky Error Banner -->
+                        <StackPanel Grid.Row="0">
+                            <Grid Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <StackPanel>
+
+                                <!-- Left: Title + ? Help Badge -->
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="기본 분할 단축키"
                                                FontSize="23"
                                                FontWeight="SemiBold"
-                                               Foreground="{StaticResource InkBrush}" />
-                                    <TextBlock Text="현재 열려 있는 창을 키보드 단축키 한 번으로 1/2, 1/3, 4분할 위치에 즉시 배치합니다."
-                                               FontSize="12.5"
-                                               Foreground="{StaticResource Ink48Brush}"
-                                               Margin="0,5,0,1" />
-                                    <TextBlock Text="Windows 키는 시스템 충돌 방지를 위해 제외되며, 일반 키는 보조키(Ctrl·Alt·Shift) 2개 이상과 조합해 주세요."
-                                               FontSize="12.5"
-                                               Foreground="{StaticResource Ink48Brush}" />
+                                               Foreground="{DynamicResource InkBrush}"
+                                               VerticalAlignment="Center" />
+                                    <Border Style="{StaticResource HelpBadgeStyle}" Margin="8,2,0,0">
+                                        <Border.ToolTip>
+                                            <ToolTip>
+                                                <StackPanel>
+                                                    <TextBlock Text="기본 분할 단축키 안내" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                                    <TextBlock Text="• 현재 열려 있는 창을 키보드 단축키 한 번으로 1/2, 1/3, 4분할 위치에 즉시 배치합니다." TextWrapping="Wrap" Margin="0,0,0,3" />
+                                                    <TextBlock Text="• Windows 키는 시스템 충돌 방지를 위해 제외되며, 일반 키는 보조키(Ctrl·Alt·Shift) 2개 이상과 조합해 주세요. (F1~F12는 1개 가능)" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </ToolTip>
+                                        </Border.ToolTip>
+                                        <TextBlock Text="?" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink48Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
                                 </StackPanel>
 
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,4,0,0">
-                                    <Button Content="기본값 복원"
-                                            Style="{StaticResource SecondaryButtonStyle}"
-                                            Margin="0,0,6,0"
-                                            Click="OnRestoreDefaultSplitsClick" />
-                                    <Button Content="전체 비우기"
-                                            Style="{StaticResource SecondaryButtonStyle}"
-                                            Click="OnClearAllSplitsClick" />
+                                <!-- Right: Compact Shortcut Profile Dropdown (with '+ 새 설정 추가' inside) + 설정 삭제 -->
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <ComboBox x:Name="ProfileCombo"
+                                              MinWidth="150"
+                                              Height="30"
+                                              FontSize="12.5"
+                                              Margin="0,0,6,0"
+                                              VerticalAlignment="Center"
+                                              ToolTip="클릭: 프로필 전환 및 추가 · 더블클릭: 이름 변경"
+                                              PreviewMouseLeftButtonDown="OnProfileComboPreviewMouseDown"
+                                              SelectionChanged="OnProfileSelectionChanged" />
+
+                                    <TextBox x:Name="ProfileRenameBox"
+                                             Style="{StaticResource KeytileTextBoxStyle}"
+                                             Visibility="Collapsed"
+                                             Width="150"
+                                             Height="30"
+                                             MaxLength="32"
+                                             Margin="0,0,6,0"
+                                             VerticalAlignment="Center"
+                                             ToolTip="Enter로 저장 · Esc로 취소"
+                                             KeyDown="OnProfileRenameBoxKeyDown"
+                                             LostKeyboardFocus="OnProfileRenameBoxLostFocus" />
+
+                                    <Button x:Name="DeleteProfileButton"
+                                            Content="설정 삭제"
+                                            Style="{StaticResource DangerButtonStyle}"
+                                            Padding="11,5"
+                                            Click="OnDeleteProfileClick" />
                                 </StackPanel>
                             </Grid>
 
-                            <!-- 10-Second Onboarding Quick-Start Banner -->
-                            <Border x:Name="QuickStartBanner"
-                                    Background="{StaticResource PrimaryTintBrush}"
-                                    BorderBrush="#330066CC"
+                            <!-- Sticky Validation / Error Banner (Always visible even when scrolled to bottom!) -->
+                            <Border x:Name="SplitsFeedbackBanner"
+                                    Visibility="Collapsed"
+                                    CornerRadius="8"
                                     BorderThickness="1"
-                                    CornerRadius="10"
-                                    Padding="12,10"
-                                    Margin="0,0,0,12">
+                                    Padding="11,7"
+                                    Margin="0,0,0,10">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock FontSize="12.5" Foreground="{StaticResource InkBrush}" TextWrapping="Wrap" VerticalAlignment="Center" LineHeight="19">
-                                        <Run Text="10초 만에 바로 써보기 · " FontWeight="SemiBold" Foreground="{StaticResource PrimaryBrush}" />
-                                        <Run Text="아무 창이나 클릭한 뒤 " />
-                                        <Run Text="Alt + Shift + ←" FontWeight="SemiBold" Foreground="{StaticResource PrimaryBrush}" />
-                                        <Run Text=" 를 눌러 화면 분할을 체험해 보세요! (단축키 클릭 변경 · 취소: Esc · 지우기: Backspace)" />
-                                    </TextBlock>
+                                    <TextBlock x:Name="SplitsFeedbackText" FontSize="12.5" TextWrapping="Wrap" VerticalAlignment="Center" />
                                     <Button Grid.Column="1"
-                                            Content="알겠어요"
-                                            Style="{StaticResource SecondaryButtonStyle}"
-                                            Margin="12,0,0,0"
-                                            VerticalAlignment="Center"
-                                            Click="OnDismissQuickStartClick" />
+                                            Content="✕"
+                                            Style="{StaticResource ClearIconButtonStyle}"
+                                            Width="20" Height="20"
+                                            Margin="8,0,0,0"
+                                            Click="OnDismissSplitsFeedbackClick" />
                                 </Grid>
                             </Border>
-
-                            <!-- Inline Validation / Hint Bar -->
-                            <Border x:Name="SplitsFeedbackBanner"
-                                    Visibility="Collapsed"
-                                    CornerRadius="8"
-                                    BorderThickness="1"
-                                    Padding="11,8"
-                                    Margin="0,0,0,12">
-                                <TextBlock x:Name="SplitsFeedbackText" FontSize="12.5" TextWrapping="Wrap" />
-                            </Border>
-
-                            <!-- 4 Preset Groups Container (built in code for exact 13 presets + mini schematic diagrams) -->
-                            <StackPanel x:Name="SplitGroupsContainer" />
                         </StackPanel>
-                    </ScrollViewer>
+
+                        <!-- Row 1: Scrollable Preset & Utility Cards -->
+                        <ScrollViewer Grid.Row="1"
+                                      VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      Padding="0,0,4,4">
+                            <StackPanel>
+                                <!-- 10-Second Onboarding Quick-Start Banner -->
+                                <Border x:Name="QuickStartBanner"
+                                        Background="{DynamicResource PrimaryTintBrush}"
+                                        BorderBrush="#330066CC"
+                                        BorderThickness="1"
+                                        CornerRadius="10"
+                                        Padding="12,9"
+                                        Margin="0,0,0,12">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock FontSize="12.5" Foreground="{DynamicResource InkBrush}" TextWrapping="Wrap" VerticalAlignment="Center" LineHeight="19">
+                                            <Run Text="10초 만에 바로 써보기 · " FontWeight="SemiBold" Foreground="{DynamicResource PrimaryBrush}" />
+                                            <Run Text="아무 창이나 클릭한 뒤 " />
+                                            <Run Text="Alt + Shift + ←" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryBrush}" />
+                                            <Run Text=" 를 눌러 화면 분할을 체험해 보세요! (단축키 클릭 변경 · 취소: Esc · 지우기: Backspace)" />
+                                        </TextBlock>
+                                        <Button Grid.Column="1"
+                                                Content="알겠어요"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                Margin="12,0,0,0"
+                                                VerticalAlignment="Center"
+                                                Click="OnDismissQuickStartClick" />
+                                    </Grid>
+                                </Border>
+
+                                <!-- 4 Preset Groups Container (13 presets) -->
+                                <StackPanel x:Name="SplitGroupsContainer" />
+
+                                <!-- 5th Group — Utility & Multi-Monitor Hotkeys + Split Cycle Toggle -->
+                                <Border Style="{StaticResource GroupCardStyle}" Margin="0,0,0,6">
+                                    <StackPanel>
+                                        <Grid Margin="2,0,2,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="유틸리티 및 모니터 이동"
+                                                       FontSize="13.5"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource InkBrush}"
+                                                       VerticalAlignment="Center" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="동일 분할 단축키 반복 시 크기 순환 (사이클)"
+                                                           FontSize="12"
+                                                           Foreground="{DynamicResource Ink48Brush}"
+                                                           VerticalAlignment="Center"
+                                                           Margin="0,0,8,0" />
+                                                <CheckBox x:Name="SplitCycleToggle"
+                                                          Style="{StaticResource PillToggleSwitchStyle}"
+                                                          Click="OnSplitCycleToggleClick" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <UniformGrid x:Name="UtilityActionsGrid" Columns="2" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
 
                     <!-- ========================================================= -->
                     <!-- TAB 2: 지정 영역 설정                                       -->
@@ -336,7 +411,7 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <!-- Row 0: Single-line Header (Left: 지정 영역 설정 ? | Right: + 영역 추가) -->
+                        <!-- Row 0: Single-line Header -->
                         <Grid Grid.Row="0" Margin="0,0,0,12">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -346,7 +421,7 @@
                                 <TextBlock Text="지정 영역 설정"
                                            FontSize="24"
                                            FontWeight="SemiBold"
-                                           Foreground="{StaticResource InkBrush}"
+                                           Foreground="{DynamicResource InkBrush}"
                                            VerticalAlignment="Center" />
                                 <Border Style="{StaticResource HelpBadgeStyle}" Margin="8,2,0,0">
                                     <Border.ToolTip>
@@ -357,7 +432,7 @@
                                             </StackPanel>
                                         </ToolTip>
                                     </Border.ToolTip>
-                                    <TextBlock Text="?" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource Ink48Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <TextBlock Text="?" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink48Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                             </StackPanel>
 
@@ -379,7 +454,7 @@
                             </StackPanel>
                         </Grid>
 
-                        <!-- Row 1: Optional Inline Feedback Banner -->
+                        <!-- Row 1: Inline Feedback Banner -->
                         <Border x:Name="ZonesFeedbackBanner"
                                 Grid.Row="1"
                                 Visibility="Collapsed"
@@ -398,7 +473,6 @@
                                 <ColumnDefinition Width="230" />
                             </Grid.ColumnDefinitions>
 
-                            <!-- LEFT COLUMN: Large Preview + Compact 3-Row Details Card -->
                             <Grid Grid.Column="0">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="*" />
@@ -415,17 +489,30 @@
                                             <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
 
-                                        <!-- Preview Header -->
                                         <Grid Grid.Row="0" Margin="0,0,0,8">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="화면 미리보기 (드래그 이동 · 모서리 크기 조절)"
-                                                       FontSize="12.5"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="{StaticResource Ink80Brush}"
-                                                       VerticalAlignment="Center" />
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                <TextBlock Text="화면 미리보기"
+                                                           FontSize="12.5"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource Ink80Brush}"
+                                                           VerticalAlignment="Center" />
+                                                <Border Style="{StaticResource HelpBadgeStyle}" Margin="5,0,0,0" Width="16" Height="16" CornerRadius="8">
+                                                    <Border.ToolTip>
+                                                        <ToolTip>
+                                                            <StackPanel>
+                                                                <TextBlock Text="화면 미리보기 조작 방법" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                                                <TextBlock Text="• 영역을 클릭해 선택하고, 드래그로 위치를 이동하거나 8방향 모서리·변 핸들로 크기를 조절합니다." TextWrapping="Wrap" Margin="0,0,0,3" />
+                                                                <TextBlock Text="• 조작하는 동안 실제 모니터 화면에 스포트라이트로 위치가 표시됩니다. (Shift: 자석 정렬 · Esc: 취소)" TextWrapping="Wrap" />
+                                                            </StackPanel>
+                                                        </ToolTip>
+                                                    </Border.ToolTip>
+                                                    <TextBlock Text="?" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink48Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                            </StackPanel>
                                             <ComboBox x:Name="PreviewMonitorCombo"
                                                       Grid.Column="1"
                                                       FontSize="12"
@@ -434,43 +521,48 @@
                                                       SelectionChanged="OnPreviewMonitorChanged" />
                                         </Grid>
 
-                                        <!-- 16:9 Monitor WorkArea Canvas -->
-                                        <Border Grid.Row="1"
-                                                Background="{StaticResource CanvasBrush}"
-                                                BorderBrush="{StaticResource HairlineBrush}"
-                                                BorderThickness="1"
-                                                CornerRadius="8"
-                                                ClipToBounds="True"
-                                                MinHeight="165">
-                                            <Grid>
-                                                <Grid.RowDefinitions>
-                                                    <RowDefinition Height="93.5*" />
-                                                    <RowDefinition Height="6.5*" />
-                                                </Grid.RowDefinitions>
-                                                <Canvas x:Name="ZonePreviewCanvas"
-                                                        Grid.Row="0"
-                                                        Background="#FCFCFE"
-                                                        ClipToBounds="True"
-                                                        SizeChanged="OnPreviewCanvasSizeChanged"
-                                                        MouseLeftButtonDown="OnPreviewCanvasMouseDown"
-                                                        MouseMove="OnPreviewCanvasMouseMove"
-                                                        MouseLeftButtonUp="OnPreviewCanvasMouseUp"
-                                                        LostMouseCapture="OnPreviewCanvasLostMouseCapture" />
-                                                <!-- Simulated Taskbar Strip -->
-                                                <Border Grid.Row="1"
-                                                        Background="#EFEFF3"
-                                                        BorderBrush="{StaticResource HairlineBrush}"
-                                                        BorderThickness="0,1,0,0">
-                                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                        <Border Width="7" Height="7" CornerRadius="1.5" Background="{StaticResource PrimaryBrush}" Margin="2,0" />
-                                                        <Border Width="7" Height="7" CornerRadius="1.5" Background="#C4C4CA" Margin="2,0" />
-                                                        <Border Width="7" Height="7" CornerRadius="1.5" Background="#C4C4CA" Margin="2,0" />
-                                                    </StackPanel>
-                                                </Border>
-                                            </Grid>
-                                        </Border>
+                                        <!-- Aspect-Ratio-Locked Monitor Viewport (always preserves real monitor W:H ratio!) -->
+                                        <Grid x:Name="PreviewViewportContainer"
+                                              Grid.Row="1"
+                                              MinHeight="165"
+                                              ClipToBounds="True"
+                                              SizeChanged="OnPreviewViewportSizeChanged">
+                                            <Border x:Name="PreviewMonitorFrame"
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"
+                                                    Background="{DynamicResource CanvasBrush}"
+                                                    BorderBrush="{DynamicResource HairlineBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="8"
+                                                    ClipToBounds="True">
+                                                <Grid>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="93.5*" />
+                                                        <RowDefinition Height="6.5*" />
+                                                    </Grid.RowDefinitions>
+                                                    <Canvas x:Name="ZonePreviewCanvas"
+                                                            Grid.Row="0"
+                                                            Background="{DynamicResource PreviewSurfaceBrush}"
+                                                            ClipToBounds="True"
+                                                            SizeChanged="OnPreviewCanvasSizeChanged"
+                                                            MouseLeftButtonDown="OnPreviewCanvasMouseDown"
+                                                            MouseMove="OnPreviewCanvasMouseMove"
+                                                            MouseLeftButtonUp="OnPreviewCanvasMouseUp"
+                                                            LostMouseCapture="OnPreviewCanvasLostMouseCapture" />
+                                                    <Border Grid.Row="1"
+                                                            Background="{DynamicResource TaskbarStripBrush}"
+                                                            BorderBrush="{DynamicResource HairlineBrush}"
+                                                            BorderThickness="0,1,0,0">
+                                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <Border Width="7" Height="7" CornerRadius="1.5" Background="{DynamicResource PrimaryBrush}" Margin="2,0" />
+                                                            <Border Width="7" Height="7" CornerRadius="1.5" Background="{DynamicResource Ink48Brush}" Opacity="0.45" Margin="2,0" />
+                                                            <Border Width="7" Height="7" CornerRadius="1.5" Background="{DynamicResource Ink48Brush}" Opacity="0.45" Margin="2,0" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                </Grid>
+                                            </Border>
+                                        </Grid>
 
-                                        <!-- Preview Footer Readout -->
                                         <Grid Grid.Row="2" Margin="0,8,0,0">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
@@ -478,29 +570,28 @@
                                             </Grid.ColumnDefinitions>
                                             <TextBlock x:Name="PreviewPixelSummaryText"
                                                        FontSize="12"
-                                                       Foreground="{StaticResource Ink48Brush}"
+                                                       Foreground="{DynamicResource Ink48Brush}"
                                                        VerticalAlignment="Center"
                                                        TextTrimming="CharacterEllipsis" />
                                             <Border x:Name="PreviewClampedBadge"
                                                     Grid.Column="1"
                                                     Visibility="Collapsed"
-                                                    Background="{StaticResource WarnBgBrush}"
+                                                    Background="{DynamicResource WarnBgBrush}"
                                                     CornerRadius="5"
                                                     Padding="7,2"
                                                     Margin="8,0,0,0">
                                                 <TextBlock Text="화면 크기에 맞게 자동 보정됨"
                                                            FontSize="12"
                                                            FontWeight="SemiBold"
-                                                           Foreground="{StaticResource WarnBrush}" />
+                                                           Foreground="{DynamicResource WarnBrush}" />
                                             </Border>
                                         </Grid>
                                     </Grid>
                                 </Border>
 
-                                <!-- Compact 3-Row Zone Details Card (NO duplicate/delete buttons here) -->
+                                <!-- Compact 3-Row Zone Details Card -->
                                 <Border x:Name="ZoneEditorCard" Grid.Row="2" Style="{StaticResource GroupCardStyle}" Padding="12,10">
                                     <StackPanel>
-                                        <!-- Row 1: 영역 이름 (*) + 단위 ? (% | px, 92 DIP) -->
                                         <Grid Margin="0,0,0,8">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
@@ -509,7 +600,7 @@
                                             </Grid.ColumnDefinitions>
 
                                             <StackPanel Grid.Column="0">
-                                                <TextBlock Text="영역 이름" FontSize="12" Foreground="{StaticResource Ink48Brush}" Margin="0,0,0,3" />
+                                                <TextBlock Text="영역 이름" FontSize="12" Foreground="{DynamicResource Ink48Brush}" Margin="0,0,0,3" />
                                                 <TextBox x:Name="ZoneNameBox"
                                                          Style="{StaticResource KeytileTextBoxStyle}"
                                                          MaxLength="40"
@@ -519,7 +610,7 @@
 
                                             <StackPanel Grid.Column="2">
                                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                                                    <TextBlock Text="단위" FontSize="12" Foreground="{StaticResource Ink48Brush}" VerticalAlignment="Center" />
+                                                    <TextBlock Text="단위" FontSize="12" Foreground="{DynamicResource Ink48Brush}" VerticalAlignment="Center" />
                                                     <Border Style="{StaticResource HelpBadgeStyle}" Margin="4,0,0,0" Width="15" Height="15" CornerRadius="7.5">
                                                         <Border.ToolTip>
                                                             <ToolTip>
@@ -529,11 +620,11 @@
                                                                 </StackPanel>
                                                             </ToolTip>
                                                         </Border.ToolTip>
-                                                        <TextBlock Text="?" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource Ink48Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        <TextBlock Text="?" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource Ink48Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                     </Border>
                                                 </StackPanel>
-                                                <Border Background="{StaticResource CanvasBrush}"
-                                                        BorderBrush="{StaticResource HairlineBrush}"
+                                                <Border Background="{DynamicResource CanvasBrush}"
+                                                        BorderBrush="{DynamicResource HairlineBrush}"
                                                         BorderThickness="1"
                                                         CornerRadius="7"
                                                         Padding="2"
@@ -560,7 +651,6 @@
                                             </StackPanel>
                                         </Grid>
 
-                                        <!-- Row 2: X, Y, 너비, 높이 (4 equal columns, no spinners) -->
                                         <Grid Margin="0,0,0,8">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
@@ -573,24 +663,23 @@
                                             </Grid.ColumnDefinitions>
 
                                             <StackPanel Grid.Column="0">
-                                                <TextBlock Text="X" FontSize="12" Foreground="{StaticResource Ink48Brush}" Margin="0,0,0,2" />
+                                                <TextBlock Text="X" FontSize="12" Foreground="{DynamicResource Ink48Brush}" Margin="0,0,0,2" />
                                                 <TextBox x:Name="ZoneXBox" Style="{StaticResource KeytileTextBoxStyle}" Height="30" TextChanged="OnZoneFieldChanged" LostFocus="OnZoneNumericLostFocus" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="2">
-                                                <TextBlock Text="Y" FontSize="12" Foreground="{StaticResource Ink48Brush}" Margin="0,0,0,2" />
+                                                <TextBlock Text="Y" FontSize="12" Foreground="{DynamicResource Ink48Brush}" Margin="0,0,0,2" />
                                                 <TextBox x:Name="ZoneYBox" Style="{StaticResource KeytileTextBoxStyle}" Height="30" TextChanged="OnZoneFieldChanged" LostFocus="OnZoneNumericLostFocus" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="4">
-                                                <TextBlock Text="너비" FontSize="12" Foreground="{StaticResource Ink48Brush}" Margin="0,0,0,2" />
+                                                <TextBlock Text="너비" FontSize="12" Foreground="{DynamicResource Ink48Brush}" Margin="0,0,0,2" />
                                                 <TextBox x:Name="ZoneWBox" Style="{StaticResource KeytileTextBoxStyle}" Height="30" TextChanged="OnZoneFieldChanged" LostFocus="OnZoneNumericLostFocus" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="6">
-                                                <TextBlock Text="높이" FontSize="12" Foreground="{StaticResource Ink48Brush}" Margin="0,0,0,2" />
+                                                <TextBlock Text="높이" FontSize="12" Foreground="{DynamicResource Ink48Brush}" Margin="0,0,0,2" />
                                                 <TextBox x:Name="ZoneHBox" Style="{StaticResource KeytileTextBoxStyle}" Height="30" TextChanged="OnZoneFieldChanged" LostFocus="OnZoneNumericLostFocus" />
                                             </StackPanel>
                                         </Grid>
 
-                                        <!-- Row 3: 단축키 + 해제 + 스냅 기능 ? Toggle -->
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
@@ -602,7 +691,7 @@
                                             <TextBlock Grid.Column="0"
                                                        Text="단축키"
                                                        FontSize="12"
-                                                       Foreground="{StaticResource Ink48Brush}"
+                                                       Foreground="{DynamicResource Ink48Brush}"
                                                        VerticalAlignment="Center"
                                                        Margin="0,0,8,0" />
 
@@ -622,7 +711,7 @@
                                             <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
                                                 <TextBlock Text="스냅 기능"
                                                            FontSize="12"
-                                                           Foreground="{StaticResource Ink80Brush}"
+                                                           Foreground="{DynamicResource Ink80Brush}"
                                                            VerticalAlignment="Center" />
                                                 <Border Style="{StaticResource HelpBadgeStyle}" Margin="4,0,7,0" Width="15" Height="15" CornerRadius="7.5">
                                                     <Border.ToolTip>
@@ -630,7 +719,7 @@
                                                             <TextBlock Text="켜두면 창을 마우스로 끌면서 Shift 키를 눌렀을 때 이 영역이 스냅 대상으로 표시됩니다." TextWrapping="Wrap" />
                                                         </ToolTip>
                                                     </Border.ToolTip>
-                                                    <TextBlock Text="?" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource Ink48Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    <TextBlock Text="?" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource Ink48Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                 </Border>
                                                 <CheckBox x:Name="ZoneSnapToggle"
                                                           Style="{StaticResource PillToggleSwitchStyle}"
@@ -641,7 +730,7 @@
                                 </Border>
                             </Grid>
 
-                            <!-- RIGHT COLUMN (230 DIP): 저장된 지정 영역 (Drag-Reorder + Delete key) -->
+                            <!-- RIGHT COLUMN (230 DIP) -->
                             <Border Grid.Column="2" Style="{StaticResource GroupCardStyle}" Padding="10">
                                 <Grid>
                                     <Grid.RowDefinitions>
@@ -654,11 +743,11 @@
                                         <TextBlock Text="저장된 지정 영역"
                                                    FontSize="13"
                                                    FontWeight="SemiBold"
-                                                   Foreground="{StaticResource InkBrush}" />
+                                                   Foreground="{DynamicResource InkBrush}" />
                                         <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                                             <TextBlock Text="우선 영역 순서"
                                                        FontSize="12"
-                                                       Foreground="{StaticResource Ink48Brush}"
+                                                       Foreground="{DynamicResource Ink48Brush}"
                                                        VerticalAlignment="Center" />
                                             <Border Style="{StaticResource HelpBadgeStyle}" Margin="4,0,0,0" Width="15" Height="15" CornerRadius="7.5">
                                                 <Border.ToolTip>
@@ -666,7 +755,7 @@
                                                         <TextBlock Text="항목을 위·아래로 드래그해 순서를 바꿀 수 있습니다. 영역이 서로 겹칠 때 위쪽 영역이 우선 선택됩니다. (큰 영역 안에 완전히 들어간 작은 영역은 항상 선택 가능)" TextWrapping="Wrap" />
                                                     </ToolTip>
                                                 </Border.ToolTip>
-                                                <TextBlock Text="?" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource Ink48Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                <TextBlock Text="?" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource Ink48Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             </Border>
                                         </StackPanel>
                                     </StackPanel>
@@ -678,16 +767,16 @@
                                     <TextBlock Grid.Row="2"
                                                Text="드래그로 순서 변경 · Delete로 삭제"
                                                FontSize="12"
-                                               Foreground="{StaticResource Ink48Brush}"
+                                               Foreground="{DynamicResource Ink48Brush}"
                                                HorizontalAlignment="Center"
                                                Margin="0,8,0,0" />
                                 </Grid>
                             </Border>
                         </Grid>
 
-                        <!-- Row 3: Bottom Hairline Action Bar (ONLY right-aligned [복제] [삭제], NO quick templates) -->
+                        <!-- Row 3: Bottom Hairline Action Bar -->
                         <Border Grid.Row="3"
-                                BorderBrush="{StaticResource HairlineBrush}"
+                                BorderBrush="{DynamicResource HairlineBrush}"
                                 BorderThickness="0,1,0,0"
                                 Margin="0,12,0,0"
                                 Padding="0,10,0,0">
@@ -706,7 +795,7 @@
                     </Grid>
 
                     <!-- ========================================================= -->
-                    <!-- TAB 3: 일반 설정 (v1.0 MVP — 2 Lean Cards)                  -->
+                    <!-- TAB 3: 일반 설정 (v1.2 — 4 Clean Cards)                    -->
                     <!-- ========================================================= -->
                     <ScrollViewer x:Name="GeneralTabView"
                                   Visibility="Collapsed"
@@ -717,13 +806,13 @@
                             <TextBlock Text="일반 설정"
                                        FontSize="23"
                                        FontWeight="SemiBold"
-                                       Foreground="{StaticResource InkBrush}" />
-                            <TextBlock Text="스냅 기능과 실행 권한, Windows 자동 시작 방식을 설정합니다."
+                                       Foreground="{DynamicResource InkBrush}" />
+                            <TextBlock Text="스냅 동작, 화면 간격·테마·제외 앱, 실행 권한 및 설정 백업을 관리합니다."
                                        FontSize="12.5"
-                                       Foreground="{StaticResource Ink48Brush}"
+                                       Foreground="{DynamicResource Ink48Brush}"
                                        Margin="0,5,0,16" />
 
-                            <!-- Card 1: 스냅 기능 (Shift + 드래그) [베타] -->
+                            <!-- Card 1: 스냅 기능 (Shift + 드래그) + v1.2 UX 옵션 -->
                             <Border Style="{StaticResource GroupCardStyle}" Margin="0,0,0,14">
                                 <StackPanel>
                                     <Grid>
@@ -732,148 +821,373 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
 
-                                        <StackPanel>
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="스냅 기능 (Shift + 드래그)"
-                                                           FontSize="14.5"
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="스냅 기능 (Shift + 드래그)"
+                                                       FontSize="14.5"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource InkBrush}"
+                                                       VerticalAlignment="Center" />
+                                            <Border Background="{DynamicResource PrimaryTintBrush}"
+                                                    CornerRadius="5"
+                                                    Padding="6,1"
+                                                    Margin="7,0,0,0"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="베타"
+                                                           FontSize="12"
                                                            FontWeight="SemiBold"
-                                                           Foreground="{StaticResource InkBrush}" />
-                                                <Border Background="{StaticResource PrimaryTintBrush}"
-                                                        CornerRadius="5"
-                                                        Padding="6,1"
-                                                        Margin="7,0,0,0"
-                                                        VerticalAlignment="Center">
-                                                    <TextBlock Text="베타"
-                                                               FontSize="12"
-                                                               FontWeight="SemiBold"
-                                                               Foreground="{StaticResource PrimaryBrush}" />
-                                                </Border>
-                                            </StackPanel>
-                                            <TextBlock Text="창을 마우스로 끌면서 Shift 키를 누르면 지정 영역 오버레이가 나타나고, 영역 위에서 마우스를 놓아 즉시 스냅합니다."
-                                                       FontSize="12.5"
-                                                       Foreground="{StaticResource Ink48Brush}"
-                                                       TextWrapping="Wrap"
-                                                       Margin="0,5,14,0" />
-                                            <TextBlock Text="PowerToys FancyZones 실행 여부를 자동으로 감지하여 충돌 시 안내합니다."
-                                                       FontSize="12"
-                                                       Foreground="{StaticResource Ink48Brush}"
-                                                       Margin="0,4,0,0" />
+                                                           Foreground="{DynamicResource PrimaryBrush}" />
+                                            </Border>
+                                            <Border Style="{StaticResource HelpBadgeStyle}" Margin="6,0,0,0" Width="17" Height="17" CornerRadius="8.5">
+                                                <Border.ToolTip>
+                                                    <ToolTip>
+                                                        <TextBlock Text="창을 마우스로 끌면서 Shift 키로 지정 영역 오버레이를 띄워 원하는 위치에 바로 스냅합니다." TextWrapping="Wrap" />
+                                                    </ToolTip>
+                                                </Border.ToolTip>
+                                                <TextBlock Text="?" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Ink48Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
                                         </StackPanel>
 
                                         <CheckBox x:Name="GeneralSnapToggle"
                                                   Grid.Column="1"
                                                   Style="{StaticResource PillToggleSwitchStyle}"
-                                                  VerticalAlignment="Top"
-                                                  Margin="0,2,0,0"
+                                                  VerticalAlignment="Center"
                                                   Click="OnSnapToggleChanged" />
                                     </Grid>
 
-                                    <!-- Live PowerToys Advisory Info Banner (visible only when PowerToys FancyZones conflict/interference detected) -->
+                                    <!-- v1.2 Snap UX Options (Compact ? tooltips) -->
+                                    <Border x:Name="SnapUxOptionsPanel"
+                                            Style="{StaticResource WhiteCardStyle}"
+                                            Margin="0,10,0,0"
+                                            Padding="12,9">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,9">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="Shift 키 사용 방식" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center" />
+                                                    <Border Style="{StaticResource HelpBadgeStyle}" Margin="5,0,0,0" Width="16" Height="16" CornerRadius="8">
+                                                        <Border.ToolTip>
+                                                            <ToolTip>
+                                                                <StackPanel>
+                                                                    <TextBlock Text="Shift 키 사용 방식" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                                                    <TextBlock Text="• 누르고 있기: 창을 끌면서 Shift를 누르고 있는 동안에만 지정 영역이 표시됩니다." TextWrapping="Wrap" Margin="0,0,0,3" />
+                                                                    <TextBlock Text="• 한 번 눌러 켜기: 창을 끌다가 Shift를 한 번만 톡 누르면 손을 떼도 지정 영역이 유지됩니다. (다시 누르면 해제)" TextWrapping="Wrap" />
+                                                                </StackPanel>
+                                                            </ToolTip>
+                                                        </Border.ToolTip>
+                                                        <TextBlock Text="?" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink48Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <Border Grid.Column="1"
+                                                        Background="{DynamicResource ParchmentBrush}"
+                                                        BorderBrush="{DynamicResource HairlineBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="7"
+                                                        Padding="2"
+                                                        VerticalAlignment="Center">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <RadioButton x:Name="SnapModeHoldRadio"
+                                                                     GroupName="SnapModeGroup"
+                                                                     Content="누르고 있기"
+                                                                     Style="{StaticResource SegmentedToggleStyle}"
+                                                                     Click="OnSnapUxOptionChanged" />
+                                                        <RadioButton x:Name="SnapModeToggleRadio"
+                                                                     GroupName="SnapModeGroup"
+                                                                     Content="한 번 눌러 켜기"
+                                                                     Style="{StaticResource SegmentedToggleStyle}"
+                                                                     Click="OnSnapUxOptionChanged" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </Grid>
+
+                                            <Border Height="1" Background="{DynamicResource DividerSoftBrush}" Margin="0,0,0,9" />
+
+                                            <CheckBox x:Name="SnapNearestCheck"
+                                                      Margin="0,0,0,8"
+                                                      VerticalContentAlignment="Top"
+                                                      Click="OnSnapUxOptionChanged">
+                                                <StackPanel Margin="3,-2,0,0">
+                                                    <TextBlock Text="영역 바깥에 놓아도 가까운 곳에 자동 맞추기"
+                                                               FontSize="12.5"
+                                                               FontWeight="Medium"
+                                                               Foreground="{DynamicResource InkBrush}" />
+                                                    <TextBlock Text="지정 영역이 없는 빈 화면에서 마우스를 놓으면 가장 가까운 영역으로 자동 배치합니다."
+                                                               FontSize="11.5"
+                                                               Foreground="{DynamicResource Ink48Brush}"
+                                                               TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </CheckBox>
+
+                                            <CheckBox x:Name="SnapMergeCheck"
+                                                      VerticalContentAlignment="Top"
+                                                      Click="OnSnapUxOptionChanged">
+                                                <StackPanel Margin="3,-2,0,0">
+                                                    <TextBlock Text="두 영역 합쳐서 크게 배치하기 (Ctrl)"
+                                                               FontSize="12.5"
+                                                               FontWeight="Medium"
+                                                               Foreground="{DynamicResource InkBrush}" />
+                                                    <TextBlock Text="스냅 중 Ctrl 키를 누른 채 여러 영역을 지나가면 두 영역을 합친 크기로 한 번에 맞춥니다."
+                                                               FontSize="11.5"
+                                                               Foreground="{DynamicResource Ink48Brush}"
+                                                               TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </CheckBox>
+                                        </StackPanel>
+                                    </Border>
+
                                     <Border x:Name="PowerToysInfoBanner"
                                             Visibility="Collapsed"
-                                            Background="{StaticResource WarnBgBrush}"
+                                            Background="{DynamicResource WarnBgBrush}"
                                             BorderBrush="#339A6700"
                                             BorderThickness="1"
                                             CornerRadius="8"
                                             Padding="10,8"
-                                            Margin="0,12,0,0">
+                                            Margin="0,10,0,0">
                                         <TextBlock x:Name="PowerToysInfoText"
                                                    FontSize="12"
-                                                   Foreground="{StaticResource WarnBrush}"
+                                                   Foreground="{DynamicResource WarnBrush}"
                                                    TextWrapping="Wrap" />
                                     </Border>
                                 </StackPanel>
                             </Border>
 
-                            <!-- Card 2: 권한 설정 및 Windows 자동 시작 -->
-                            <Border Style="{StaticResource GroupCardStyle}">
+                            <!-- Card 2: v1.2 화면 배치 · 테마 · 표시 · 제외 앱 -->
+                            <Border Style="{StaticResource GroupCardStyle}" Margin="0,0,0,14">
                                 <StackPanel>
-                                    <TextBlock Text="권한 설정 및 Windows 자동 시작"
+                                    <TextBlock Text="화면 배치 · 테마 · 표시"
                                                FontSize="14.5"
                                                FontWeight="SemiBold"
-                                               Foreground="{StaticResource InkBrush}"
+                                               Foreground="{DynamicResource InkBrush}"
                                                Margin="0,0,0,10" />
 
-                                    <!-- Current Privilege Status Row -->
-                                    <Border Style="{StaticResource WhiteCardStyle}" Margin="0,0,0,12" Padding="12,10">
+                                    <!-- Theme Row -->
+                                    <Border Style="{StaticResource WhiteCardStyle}" Margin="0,0,0,8" Padding="12,9">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <StackPanel>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="현재 실행 상태:" FontSize="12.5" Foreground="{StaticResource Ink48Brush}" Margin="0,0,6,0" />
-                                                    <TextBlock x:Name="GeneralModeStatusText"
-                                                               Text="일반 모드"
-                                                               FontSize="12.5"
-                                                               FontWeight="SemiBold"
-                                                               Foreground="{StaticResource InkBrush}" />
-                                                </StackPanel>
-                                                <TextBlock x:Name="InstallPathStatusText"
-                                                           FontSize="12"
-                                                           Foreground="{StaticResource Ink48Brush}"
-                                                           TextWrapping="Wrap"
-                                                           Margin="0,4,12,0" />
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="앱 테마" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" />
+                                                <TextBlock Text="Windows 시스템 테마에 자동으로 맞추거나 직접 선택합니다." FontSize="12" Foreground="{DynamicResource Ink48Brush}" />
                                             </StackPanel>
-
-                                            <Button x:Name="RestartAsAdminButton"
-                                                    Grid.Column="1"
-                                                    Content="관리자 모드로 재시작"
-                                                    Style="{StaticResource SecondaryButtonStyle}"
-                                                    VerticalAlignment="Center"
-                                                    Click="OnRestartAsAdminClick" />
+                                            <Border Grid.Column="1"
+                                                    Background="{DynamicResource ParchmentBrush}"
+                                                    BorderBrush="{DynamicResource HairlineBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="7"
+                                                    Padding="2">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <RadioButton x:Name="ThemeSystemRadio" GroupName="ThemeGroup" Content="시스템 따름" Style="{StaticResource SegmentedToggleStyle}" Click="OnThemeOptionClick" />
+                                                    <RadioButton x:Name="ThemeLightRadio" GroupName="ThemeGroup" Content="라이트" Style="{StaticResource SegmentedToggleStyle}" Click="OnThemeOptionClick" />
+                                                    <RadioButton x:Name="ThemeDarkRadio" GroupName="ThemeGroup" Content="다크" Style="{StaticResource SegmentedToggleStyle}" Click="OnThemeOptionClick" />
+                                                </StackPanel>
+                                            </Border>
                                         </Grid>
                                     </Border>
 
-                                    <!-- 3 Startup Mode Radio Cards -->
-                                    <TextBlock Text="Windows 로그인 시 자동 시작"
-                                               FontSize="12.5"
-                                               FontWeight="SemiBold"
-                                               Foreground="{StaticResource Ink80Brush}"
-                                               Margin="2,0,0,4" />
+                                    <!-- Gap / Margin / OSD Row -->
+                                    <Border Style="{StaticResource WhiteCardStyle}" Margin="0,0,0,8" Padding="12,9">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="12" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="14" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
 
-                                    <RadioButton x:Name="StartupNoneRadio"
-                                                 GroupName="StartupModeGroup"
-                                                 Style="{StaticResource RadioCardStyle}"
-                                                 Click="OnStartupModeClick">
-                                        <StackPanel>
-                                            <TextBlock Text="자동 시작 안 함" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" />
-                                            <TextBlock Text="직접 Keytile을 실행할 때만 사용합니다." FontSize="12" Foreground="{StaticResource Ink48Brush}" Margin="0,2,0,0" />
-                                        </StackPanel>
-                                    </RadioButton>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="창 간격 (Gap, 0~32 px)" FontSize="12" Foreground="{DynamicResource Ink48Brush}" Margin="0,0,0,3" />
+                                                <TextBox x:Name="WindowGapBox" Style="{StaticResource KeytileTextBoxStyle}" Height="30" LostFocus="OnGapMarginLostFocus" />
+                                            </StackPanel>
 
-                                    <RadioButton x:Name="StartupUserRadio"
-                                                 GroupName="StartupModeGroup"
-                                                 Style="{StaticResource RadioCardStyle}"
-                                                 Click="OnStartupModeClick">
-                                        <StackPanel>
-                                            <TextBlock Text="일반 모드 자동 시작 (추천)" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" />
-                                            <TextBlock Text="Windows 로그인 시 트레이에서 조용히 시작합니다. UAC 팝업이 뜨지 않습니다." FontSize="12" Foreground="{StaticResource Ink48Brush}" Margin="0,2,0,0" />
-                                        </StackPanel>
-                                    </RadioButton>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="화면 여백 (Margin, 0~32 px)" FontSize="12" Foreground="{DynamicResource Ink48Brush}" Margin="0,0,0,3" />
+                                                <TextBox x:Name="ScreenMarginBox" Style="{StaticResource KeytileTextBoxStyle}" Height="30" LostFocus="OnGapMarginLostFocus" />
+                                            </StackPanel>
 
-                                    <RadioButton x:Name="StartupAdminRadio"
-                                                 GroupName="StartupModeGroup"
-                                                 Style="{StaticResource RadioCardStyle}"
-                                                 Click="OnStartupModeClick">
+                                            <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,0,0,4">
+                                                <TextBlock Text="배치 알림(OSD)" FontSize="12.5" Foreground="{DynamicResource Ink80Brush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <CheckBox x:Name="OsdToastToggle" Style="{StaticResource PillToggleSwitchStyle}" Click="OnOsdToggleClick" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- Excluded Apps (Blacklist: visual AppPickerDialog with real icons + 초성 검색!) -->
+                                    <Border Style="{StaticResource WhiteCardStyle}" Padding="12,9">
                                         <StackPanel>
-                                            <TextBlock Text="관리자 모드 자동 시작" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" />
-                                            <TextBlock x:Name="StartupAdminSubtitle"
-                                                       Text="작업 스케줄러를 통해 로그인 시 관리자 권한 창까지 바로 제어합니다."
-                                                       FontSize="12"
-                                                       Foreground="{StaticResource Ink48Brush}"
-                                                       TextWrapping="Wrap"
-                                                       Margin="0,2,0,0" />
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="제외 앱 목록" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center" />
+                                                    <Border Style="{StaticResource HelpBadgeStyle}" Margin="5,0,0,0" Width="16" Height="16" CornerRadius="8">
+                                                        <Border.ToolTip>
+                                                            <ToolTip>
+                                                                <TextBlock Text="목록에 추가한 프로그램 창에서는 Keytile 단축키와 스냅 기능이 동작하지 않습니다. (원격 데스크톱·게임 등에 유용)" TextWrapping="Wrap" />
+                                                            </ToolTip>
+                                                        </Border.ToolTip>
+                                                        <TextBlock Text="?" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink48Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <Button Grid.Column="1"
+                                                        Content="+ 프로그램 추가"
+                                                        Style="{StaticResource SecondaryButtonStyle}"
+                                                        Padding="10,4"
+                                                        VerticalAlignment="Center"
+                                                        Click="OnOpenAppPickerClick" />
+                                            </Grid>
+
+                                            <WrapPanel x:Name="ExcludedAppsChipsPanel" />
                                         </StackPanel>
-                                    </RadioButton>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Card 3: Compact 권한 설정 및 Windows 자동 시작 -->
+                            <Border Style="{StaticResource GroupCardStyle}" Padding="12,10" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <!-- Top Compact Header Row: Title + Current Status + ? + Restart Button -->
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="권한 설정 및 Windows 자동 시작"
+                                                       FontSize="14"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource InkBrush}"
+                                                       VerticalAlignment="Center" />
+                                            <Border Background="{DynamicResource CanvasBrush}"
+                                                    BorderBrush="{DynamicResource HairlineBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="5"
+                                                    Padding="7,2"
+                                                    Margin="8,0,0,0"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock x:Name="GeneralModeStatusText"
+                                                           Text="일반 모드"
+                                                           FontSize="12"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource Ink80Brush}" />
+                                            </Border>
+                                            <Border x:Name="InstallPathHelpBadge" Style="{StaticResource HelpBadgeStyle}" Margin="5,0,0,0" Width="16" Height="16" CornerRadius="8">
+                                                <Border.ToolTip>
+                                                    <ToolTip>
+                                                        <TextBlock x:Name="InstallPathStatusText" TextWrapping="Wrap" />
+                                                    </ToolTip>
+                                                </Border.ToolTip>
+                                                <TextBlock Text="?" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink48Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                        </StackPanel>
+
+                                        <Button x:Name="RestartAsAdminButton"
+                                                Grid.Column="1"
+                                                Content="관리자 모드로 재시작"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                Padding="10,4"
+                                                FontSize="12"
+                                                Click="OnRestartAsAdminClick" />
+                                    </Grid>
+
+                                    <!-- Compact 3-Column Horizontal Startup Mode Selector -->
+                                    <UniformGrid Columns="3">
+                                        <RadioButton x:Name="StartupNoneRadio"
+                                                     GroupName="StartupModeGroup"
+                                                     Style="{StaticResource RadioCardStyle}"
+                                                     Padding="9,7"
+                                                     Margin="0,0,4,0"
+                                                     Click="OnStartupModeClick">
+                                            <StackPanel>
+                                                <TextBlock Text="자동 시작 안 함" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" />
+                                                <TextBlock Text="직접 실행 시 사용" FontSize="11.5" Foreground="{DynamicResource Ink48Brush}" Margin="0,1,0,0" />
+                                            </StackPanel>
+                                        </RadioButton>
+
+                                        <RadioButton x:Name="StartupUserRadio"
+                                                     GroupName="StartupModeGroup"
+                                                     Style="{StaticResource RadioCardStyle}"
+                                                     Padding="9,7"
+                                                     Margin="2,0,2,0"
+                                                     Click="OnStartupModeClick">
+                                            <StackPanel>
+                                                <TextBlock Text="일반 모드 (추천)" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" />
+                                                <TextBlock Text="트레이 자동 시작" FontSize="11.5" Foreground="{DynamicResource Ink48Brush}" Margin="0,1,0,0" />
+                                            </StackPanel>
+                                        </RadioButton>
+
+                                        <RadioButton x:Name="StartupAdminRadio"
+                                                     GroupName="StartupModeGroup"
+                                                     Style="{StaticResource RadioCardStyle}"
+                                                     Padding="9,7"
+                                                     Margin="4,0,0,0"
+                                                     ToolTipService.ShowOnDisabled="True"
+                                                     Click="OnStartupModeClick">
+                                            <StackPanel>
+                                                <TextBlock Text="관리자 모드" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" />
+                                                <TextBlock x:Name="StartupAdminSubtitle"
+                                                           Text="보호 경로 설치 시"
+                                                           FontSize="11.5"
+                                                           Foreground="{DynamicResource Ink48Brush}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           Margin="0,1,0,0" />
+                                            </StackPanel>
+                                        </RadioButton>
+                                    </UniformGrid>
 
                                     <TextBlock x:Name="StartupFeedbackText"
                                                Visibility="Collapsed"
                                                FontSize="12"
-                                               Foreground="{StaticResource WarnBrush}"
+                                               Foreground="{DynamicResource WarnBrush}"
                                                TextWrapping="Wrap"
-                                               Margin="4,8,4,0" />
+                                               Margin="2,6,2,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Card 4: Compact Action Bar (Export / Import / Restore Defaults / Reset) -->
+                            <Border Style="{StaticResource GroupCardStyle}" Padding="12,10">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Content="설정 내보내기"
+                                                    Style="{StaticResource SecondaryButtonStyle}"
+                                                    Margin="0,0,8,0"
+                                                    Click="OnExportConfigClick" />
+                                            <Button Content="설정 가져오기"
+                                                    Style="{StaticResource SecondaryButtonStyle}"
+                                                    Click="OnImportConfigClick" />
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Content="기본값 복원"
+                                                    Style="{StaticResource SecondaryButtonStyle}"
+                                                    Margin="0,0,8,0"
+                                                    ToolTip="현재 프로필의 기본 분할 13종 단축키를 기본값으로 되돌립니다"
+                                                    Click="OnRestoreDefaultSplitsClick" />
+                                            <Button Content="초기화"
+                                                    Style="{StaticResource DangerButtonStyle}"
+                                                    ToolTip="현재 프로필의 모든 기본 분할 및 유틸리티 단축키를 비웁니다"
+                                                    Click="OnResetAllSplitsClick" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <TextBlock x:Name="BackupFeedbackText"
+                                               Visibility="Collapsed"
+                                               FontSize="12"
+                                               Margin="2,8,2,0"
+                                               TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>

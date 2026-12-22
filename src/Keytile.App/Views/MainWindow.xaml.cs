@@ -9,6 +9,7 @@ using System.Windows.Shapes;
 using Keytile.App.Controls;
 using Keytile.App.Models;
 using Keytile.App.Services;
+using Microsoft.Win32;
 
 namespace Keytile.App.Views;
 
@@ -18,6 +19,7 @@ public partial class MainWindow : Window
 
     private readonly AppController _controller;
     private readonly Dictionary<SplitPresetId, HotkeyRecorderControl> _splitRecorders = [];
+    private readonly Dictionary<UtilityActionId, HotkeyRecorderControl> _utilityRecorders = [];
     private IReadOnlyList<MonitorSnapshot> _monitors = [];
     private string? _selectedZoneId;
     private bool _suppressUiEvents;
@@ -34,6 +36,7 @@ public partial class MainWindow : Window
     private PixelRect _previewDragInitialPxRect;
     private ZoneCoordinates _previewDragInitialCoords;
     private bool _previewDragMutated;
+    private bool _profileRenameCancelling;
 
     public MainWindow(AppController controller)
     {
@@ -43,6 +46,7 @@ public partial class MainWindow : Window
         _controller.StateChanged += OnControllerStateChanged;
         _controller.ConfigSaved += OnConfigSaved;
         _controller.HotkeyService.RegistrationsUpdated += RefreshHotkeyConflictStates;
+        ThemeManager.ThemeChanged += OnThemeChanged;
         Closed += OnWindowClosed;
         Deactivated += (_, _) => EndPreviewDrag(commit: true);
         StateChanged += OnWindowStateChanged;
@@ -57,8 +61,27 @@ public partial class MainWindow : Window
         ZoneHotkeyRecorder.ValidationFeedback += OnZoneValidationFeedback;
 
         BuildSplitPresetGroups();
+        BuildUtilityActionCards();
         RefreshMonitors();
         SyncAllUiFromState();
+        _controller.InstalledAppSearch.WarmUpAsync();
+    }
+
+    public bool IsRecordingHotkey =>
+        _splitRecorders.Values.Any(r => r.IsRecording) ||
+        _utilityRecorders.Values.Any(r => r.IsRecording) ||
+        ZoneHotkeyRecorder.IsRecording;
+
+    public void NotifyExternalOrExistingHotkeyDuringRecord()
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            const string msg = "이미 Keytile에 등록된 단축키입니다. 기존 단축키를 먼저 해제하거나 다른 조합을 눌러주세요.";
+            if (NavZones.IsChecked == true)
+                ShowBanner(ZonesFeedbackBanner, ZonesFeedbackText, msg, isError: true);
+            else
+                ShowBanner(SplitsFeedbackBanner, SplitsFeedbackText, msg, isError: true);
+        });
     }
 
     public void SelectTab(int index)
@@ -91,6 +114,7 @@ public partial class MainWindow : Window
         PreviewMonitorCombo.SelectedIndex = prevIndex >= 0 && prevIndex < _monitors.Count ? prevIndex : 0;
         _suppressUiEvents = false;
 
+        UpdatePreviewAspectBox();
         RenderZonePreview();
     }
 
@@ -100,36 +124,53 @@ public partial class MainWindow : Window
         try
         {
             var cfg = _controller.ConfigService.Current;
+            var activeProfile = cfg.GetActiveProfile();
 
             // Sidebar & General status
             SidebarModeText.Text = _controller.IsElevated ? "관리자 모드" : "일반 모드";
             if (_controller.IsElevated)
             {
-                SidebarModeBadge.Background = (Brush)FindResource("PrimaryTintBrush");
-                SidebarModeText.Foreground = (Brush)FindResource("PrimaryBrush");
+                SidebarModeBadge.SetResourceReference(Border.BackgroundProperty, "PrimaryTintBrush");
+                SidebarModeText.SetResourceReference(TextBlock.ForegroundProperty, "PrimaryBrush");
             }
             else
             {
-                SidebarModeBadge.Background = (Brush)FindResource("ParchmentBrush");
-                SidebarModeText.Foreground = (Brush)FindResource("InkBrush");
+                SidebarModeBadge.SetResourceReference(Border.BackgroundProperty, "ParchmentBrush");
+                SidebarModeText.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
             }
 
             SidebarSnapToggle.IsChecked = cfg.General.EnableShiftDragSnapBeta;
             GeneralSnapToggle.IsChecked = cfg.General.EnableShiftDragSnapBeta;
 
-            // Tab 1: Quick-start banner & split hotkeys
+            // Tab 1: Profiles dropdown (with '+ 새 설정 추가' at bottom), quick-start banner, splits & utilities
+            var profileItems = cfg.ShortcutProfiles.Select(p => p.Name).ToList();
+            profileItems.Add("+ 새 설정 추가");
+            ProfileCombo.ItemsSource = profileItems;
+            int activeProfileIndex = cfg.ShortcutProfiles.FindIndex(p => p.Id == activeProfile.Id);
+            ProfileCombo.SelectedIndex = activeProfileIndex >= 0 ? activeProfileIndex : 0;
+            DeleteProfileButton.IsEnabled = cfg.ShortcutProfiles.Count > 1;
+
             QuickStartBanner.Visibility = cfg.General.HasDismissedQuickStart
                 ? Visibility.Collapsed
                 : Visibility.Visible;
 
             foreach (var (presetId, recorder) in _splitRecorders)
             {
-                cfg.SplitHotkeys.TryGetValue(presetId, out var binding);
+                activeProfile.SplitHotkeys.TryGetValue(presetId, out var binding);
                 recorder.Binding = binding;
                 recorder.IsExternalConflict = _controller.HotkeyService.GetSplitState(presetId) == HotkeyRegistrationState.ConflictExternal;
             }
 
-            // Tab 2: Ensure selected zone
+            foreach (var (utilId, recorder) in _utilityRecorders)
+            {
+                activeProfile.UtilityHotkeys.TryGetValue(utilId, out var binding);
+                recorder.Binding = binding;
+                recorder.IsExternalConflict = _controller.HotkeyService.GetUtilityState(utilId) == HotkeyRegistrationState.ConflictExternal;
+            }
+
+            SplitCycleToggle.IsChecked = cfg.General.EnableSplitCycle;
+
+            // Tab 2: Designated areas
             if (_selectedZoneId is null || !cfg.CustomZones.Any(z => z.Id == _selectedZoneId))
             {
                 _selectedZoneId = cfg.CustomZones.OrderBy(z => z.Order).FirstOrDefault()?.Id;
@@ -139,7 +180,24 @@ public partial class MainWindow : Window
             LoadSelectedZoneIntoEditor();
             RenderZonePreview();
 
-            // Tab 3: General privilege & startup
+            // Tab 3: Snap UX options
+            SnapUxOptionsPanel.IsEnabled = cfg.General.EnableShiftDragSnapBeta;
+            SnapModeHoldRadio.IsChecked = cfg.General.SnapMode == SnapActivationMode.HoldShift;
+            SnapModeToggleRadio.IsChecked = cfg.General.SnapMode == SnapActivationMode.ToggleShiftTap;
+            SnapNearestCheck.IsChecked = cfg.General.SnapToNearestZone;
+            SnapMergeCheck.IsChecked = cfg.General.EnableAdjacentZoneMerge;
+
+            // Tab 3: Theme, Gap/Margin, OSD, Excluded Apps
+            ThemeSystemRadio.IsChecked = cfg.General.Theme == ThemePreference.System;
+            ThemeLightRadio.IsChecked = cfg.General.Theme == ThemePreference.Light;
+            ThemeDarkRadio.IsChecked = cfg.General.Theme == ThemePreference.Dark;
+
+            WindowGapBox.Text = cfg.General.WindowGapPx.ToString(CultureInfo.InvariantCulture);
+            ScreenMarginBox.Text = cfg.General.ScreenMarginPx.ToString(CultureInfo.InvariantCulture);
+            OsdToastToggle.IsChecked = cfg.General.EnableOsdToast;
+            RebuildExcludedAppChips();
+
+            // Tab 3: Privilege & Startup
             GeneralModeStatusText.Text = _controller.IsElevated ? "관리자 모드로 실행 중" : "일반 모드";
             RestartAsAdminButton.IsEnabled = !_controller.IsElevated;
             RestartAsAdminButton.Content = _controller.IsElevated ? "관리자 모드 활성" : "관리자 모드로 재시작";
@@ -151,8 +209,11 @@ public partial class MainWindow : Window
 
             StartupAdminRadio.IsEnabled = _controller.ProtectedPath.IsProtected;
             StartupAdminSubtitle.Text = _controller.ProtectedPath.IsProtected
+                ? "작업 스케줄러 실행"
+                : "보호 경로 설치 시";
+            StartupAdminRadio.ToolTip = _controller.ProtectedPath.IsProtected
                 ? "작업 스케줄러를 통해 로그인 시 관리자 권한 창까지 바로 제어합니다."
-                : "포터블 경로에서는 보안상 비활성화됩니다. Program Files 보호 경로에 배치하면 사용할 수 있습니다.";
+                : _controller.ProtectedPath.Reason;
 
             // PowerToys info banner
             var pt = _controller.LastPowerToysResult;
@@ -173,7 +234,7 @@ public partial class MainWindow : Window
     }
 
     // =========================================================================
-    // TAB 1: Basic Split Presets (13 presets in 4 groups with 30x20 schematics)
+    // TAB 1: Profiles, 13 Split Presets & 5 Utility Actions
     // =========================================================================
 
     private void BuildSplitPresetGroups()
@@ -181,8 +242,7 @@ public partial class MainWindow : Window
         SplitGroupsContainer.Children.Clear();
         _splitRecorders.Clear();
 
-        var groups = SplitPresets.All.GroupBy(p => p.Group);
-        foreach (var group in groups)
+        foreach (var group in SplitPresets.All.GroupBy(p => p.Group))
         {
             var groupCard = new Border
             {
@@ -191,24 +251,19 @@ public partial class MainWindow : Window
             };
 
             var stack = new StackPanel();
-            stack.Children.Add(new TextBlock
+            var title = new TextBlock
             {
                 Text = group.First().GroupTitle,
                 FontSize = 13.5,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = (Brush)FindResource("InkBrush"),
                 Margin = new Thickness(2, 0, 0, 10)
-            });
-
-            var grid = new UniformGrid
-            {
-                Columns = 2
             };
+            title.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
+            stack.Children.Add(title);
 
+            var grid = new UniformGrid { Columns = 2 };
             foreach (var preset in group)
-            {
                 grid.Children.Add(BuildSplitPresetCard(preset));
-            }
 
             stack.Children.Add(grid);
             groupCard.Child = stack;
@@ -231,25 +286,22 @@ public partial class MainWindow : Window
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        // 30x20 Mini Schematic Diagram
         var schematic = CreateMiniSplitSchematic(preset);
         schematic.Margin = new Thickness(0, 0, 10, 0);
         Grid.SetColumn(schematic, 0);
         row.Children.Add(schematic);
 
-        // Preset Name
         var label = new TextBlock
         {
             Text = preset.DisplayName,
             FontSize = 13,
             FontWeight = FontWeights.Medium,
-            Foreground = (Brush)FindResource("InkBrush"),
             VerticalAlignment = VerticalAlignment.Center
         };
+        label.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
         Grid.SetColumn(label, 1);
         row.Children.Add(label);
 
-        // Hotkey Recorder
         var recorder = new HotkeyRecorderControl
         {
             MinWidth = 138,
@@ -267,7 +319,6 @@ public partial class MainWindow : Window
         Grid.SetColumn(recorder, 2);
         row.Children.Add(recorder);
 
-        // ✕ Clear button
         var clearBtn = new Button
         {
             Content = "✕",
@@ -282,6 +333,71 @@ public partial class MainWindow : Window
         return card;
     }
 
+    private void BuildUtilityActionCards()
+    {
+        UtilityActionsGrid.Children.Clear();
+        _utilityRecorders.Clear();
+
+        foreach (var util in UtilityActions.All)
+        {
+            var card = new Border
+            {
+                Style = (Style)FindResource("WhiteCardStyle"),
+                Margin = new Thickness(4),
+                Padding = new Thickness(10, 8, 8, 8),
+                ToolTip = util.Description
+            };
+
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var label = new TextBlock
+            {
+                Text = util.DisplayName,
+                FontSize = 12.5,
+                FontWeight = FontWeights.Medium,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            label.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
+            Grid.SetColumn(label, 0);
+            row.Children.Add(label);
+
+            var recorder = new HotkeyRecorderControl
+            {
+                MinWidth = 132,
+                EmptyPlaceholder = "단축키 미지정",
+                Margin = new Thickness(6, 0, 4, 0),
+                CustomValidator = (candidate, win) => HotkeyValidator.ValidateWithDuplicates(
+                    candidate,
+                    _controller.ConfigService.Current,
+                    excludeUtility: util.Id,
+                    winKeyPressed: win)
+            };
+            var actionId = util.Id;
+            recorder.HotkeyChanged += binding => OnUtilityHotkeyChanged(actionId, binding);
+            recorder.ValidationFeedback += OnSplitValidationFeedback;
+            _utilityRecorders[util.Id] = recorder;
+            Grid.SetColumn(recorder, 1);
+            row.Children.Add(recorder);
+
+            var clearBtn = new Button
+            {
+                Content = "✕",
+                Style = (Style)FindResource("ClearIconButtonStyle"),
+                ToolTip = "단축키 해제"
+            };
+            clearBtn.Click += (_, _) => OnUtilityHotkeyChanged(actionId, null);
+            Grid.SetColumn(clearBtn, 2);
+            row.Children.Add(clearBtn);
+
+            card.Child = row;
+            UtilityActionsGrid.Children.Add(card);
+        }
+    }
+
     private FrameworkElement CreateMiniSplitSchematic(SplitPresetDefinition preset)
     {
         const double w = 30;
@@ -292,40 +408,32 @@ public partial class MainWindow : Window
             Width = w,
             Height = h,
             CornerRadius = new CornerRadius(3.5),
-            Background = (Brush)FindResource("ParchmentBrush"),
-            BorderBrush = new SolidColorBrush(Color.FromRgb(0xC8, 0xC8, 0xCE)),
             BorderThickness = new Thickness(1),
             ClipToBounds = true,
             VerticalAlignment = VerticalAlignment.Center
         };
+        outer.SetResourceReference(Border.BackgroundProperty, "ParchmentBrush");
+        outer.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
 
         var canvas = new Canvas { Width = w - 2, Height = h - 2 };
         double cw = w - 2;
         double ch = h - 2;
 
-        // Subtle grid dividers
         for (int c = 1; c < preset.ColCount; c++)
         {
             double x = cw * c / preset.ColCount;
-            canvas.Children.Add(new Line
-            {
-                X1 = x, Y1 = 0, X2 = x, Y2 = ch,
-                Stroke = new SolidColorBrush(Color.FromRgb(0xDC, 0xDC, 0xE0)),
-                StrokeThickness = 0.8
-            });
+            var line = new Line { X1 = x, Y1 = 0, X2 = x, Y2 = ch, StrokeThickness = 0.8 };
+            line.SetResourceReference(Shape.StrokeProperty, "HairlineBrush");
+            canvas.Children.Add(line);
         }
         for (int r = 1; r < preset.RowCount; r++)
         {
             double y = ch * r / preset.RowCount;
-            canvas.Children.Add(new Line
-            {
-                X1 = 0, Y1 = y, X2 = cw, Y2 = y,
-                Stroke = new SolidColorBrush(Color.FromRgb(0xDC, 0xDC, 0xE0)),
-                StrokeThickness = 0.8
-            });
+            var line = new Line { X1 = 0, Y1 = y, X2 = cw, Y2 = y, StrokeThickness = 0.8 };
+            line.SetResourceReference(Shape.StrokeProperty, "HairlineBrush");
+            canvas.Children.Add(line);
         }
 
-        // Highlighted active region
         double rx = cw * preset.ColStart / preset.ColCount;
         double ry = ch * preset.RowStart / preset.RowCount;
         double rw = cw * (preset.ColEnd - preset.ColStart) / preset.ColCount;
@@ -336,9 +444,9 @@ public partial class MainWindow : Window
             Width = Math.Max(2, rw - 2),
             Height = Math.Max(2, rh - 2),
             RadiusX = 1.5,
-            RadiusY = 1.5,
-            Fill = (Brush)FindResource("PrimaryBrush")
+            RadiusY = 1.5
         };
+        activeRect.SetResourceReference(Shape.FillProperty, "PrimaryBrush");
         Canvas.SetLeft(activeRect, rx + 1);
         Canvas.SetTop(activeRect, ry + 1);
         canvas.Children.Add(activeRect);
@@ -347,55 +455,214 @@ public partial class MainWindow : Window
         return outer;
     }
 
+    private void OnProfileSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressUiEvents) return;
+        int idx = ProfileCombo.SelectedIndex;
+        var profiles = _controller.ConfigService.Current.ShortcutProfiles;
+
+        // Bottom dropdown item: "+ 새 설정 추가"
+        if (idx == profiles.Count)
+        {
+            ExitProfileRenameMode();
+            int nextNum = profiles.Count + 1;
+            SaveStatusText.Text = "저장 중...";
+            var created = _controller.AddProfile($"설정 {nextNum}", empty: false);
+            ShowBanner(SplitsFeedbackBanner, SplitsFeedbackText, $"'{created.Name}' 프로필을 추가했습니다. 드롭다운을 더블클릭해 이름을 바꿀 수 있어요.", isError: false);
+            return;
+        }
+
+        if (idx >= 0 && idx < profiles.Count)
+        {
+            SaveStatusText.Text = "저장 중...";
+            _controller.SwitchProfile(profiles[idx].Id, showToast: false);
+        }
+    }
+
+    private void OnProfileComboPreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2)
+        {
+            e.Handled = true;
+            ProfileCombo.IsDropDownOpen = false;
+            BeginProfileRename();
+        }
+    }
+
+    private void BeginProfileRename()
+    {
+        _profileRenameCancelling = false;
+        var active = _controller.ConfigService.Current.GetActiveProfile();
+        ProfileRenameBox.Text = active.Name;
+        ProfileCombo.Visibility = Visibility.Collapsed;
+        ProfileRenameBox.Visibility = Visibility.Visible;
+        ProfileRenameBox.Focus();
+        ProfileRenameBox.SelectAll();
+    }
+
+    private void CommitProfileRename()
+    {
+        if (ProfileRenameBox.Visibility != Visibility.Visible)
+            return;
+
+        var active = _controller.ConfigService.Current.GetActiveProfile();
+        string nextName = ProfileRenameBox.Text.Trim();
+        ExitProfileRenameMode();
+
+        if (string.IsNullOrWhiteSpace(nextName) || string.Equals(nextName, active.Name, StringComparison.Ordinal))
+            return;
+
+        SaveStatusText.Text = "저장 중...";
+        if (_controller.RenameProfile(active.Id, nextName))
+            ShowBanner(SplitsFeedbackBanner, SplitsFeedbackText, $"프로필 이름을 '{nextName}'(으)로 변경했습니다.", isError: false);
+    }
+
+    private void OnProfileRenameBoxKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            CommitProfileRename();
+        }
+        else if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            _profileRenameCancelling = true;
+            ExitProfileRenameMode();
+        }
+    }
+
+    private void OnProfileRenameBoxLostFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (_profileRenameCancelling)
+        {
+            _profileRenameCancelling = false;
+            return;
+        }
+        CommitProfileRename();
+    }
+
+    private void ExitProfileRenameMode()
+    {
+        ProfileRenameBox.Visibility = Visibility.Collapsed;
+        ProfileCombo.Visibility = Visibility.Visible;
+    }
+
+    private void OnDeleteProfileClick(object sender, RoutedEventArgs e)
+    {
+        ExitProfileRenameMode();
+        var cfg = _controller.ConfigService.Current;
+        var active = cfg.GetActiveProfile();
+
+        if (!cfg.General.SuppressProfileDeleteWarning)
+        {
+            var confirm = new ConfirmDialog(
+                title: "설정 프로필 삭제",
+                message: $"현재 단축키 프로필('{active.Name}')을(를) 삭제합니다.\n삭제된 프로필은 되돌릴 수 없습니다. 계속하시겠습니까?",
+                confirmLabel: "설정 삭제",
+                showDontAskAgain: true)
+            {
+                Owner = this
+            };
+
+            if (confirm.ShowDialog() != true)
+                return;
+
+            if (confirm.DontAskAgainChecked)
+                cfg.General.SuppressProfileDeleteWarning = true;
+        }
+
+        SaveStatusText.Text = "저장 중...";
+        if (_controller.DeleteProfile(active.Id))
+            ShowBanner(SplitsFeedbackBanner, SplitsFeedbackText, $"'{active.Name}' 프로필을 삭제했습니다.", isError: false);
+    }
+
+    private void OnDismissSplitsFeedbackClick(object sender, RoutedEventArgs e) =>
+        SplitsFeedbackBanner.Visibility = Visibility.Collapsed;
+
     private void OnSplitHotkeyChanged(SplitPresetId presetId, HotkeyBinding? binding)
     {
         SaveStatusText.Text = "저장 중...";
-        _controller.ConfigService.Current.SplitHotkeys[presetId] = binding;
+        var profile = _controller.ConfigService.Current.GetActiveProfile();
+        profile.SplitHotkeys[presetId] = binding;
         _controller.NotifyConfigMutated(reconcileHotkeys: true);
     }
 
-    private void OnSplitValidationFeedback(string message, bool isError)
+    private void OnUtilityHotkeyChanged(UtilityActionId actionId, HotkeyBinding? binding)
     {
-        ShowBanner(SplitsFeedbackBanner, SplitsFeedbackText, message, isError);
+        SaveStatusText.Text = "저장 중...";
+        var profile = _controller.ConfigService.Current.GetActiveProfile();
+        profile.UtilityHotkeys[actionId] = binding;
+        _controller.NotifyConfigMutated(reconcileHotkeys: true);
     }
+
+    private void OnSplitCycleToggleClick(object sender, RoutedEventArgs e)
+    {
+        if (_suppressUiEvents) return;
+        SaveStatusText.Text = "저장 중...";
+        _controller.ConfigService.Current.General.EnableSplitCycle = SplitCycleToggle.IsChecked == true;
+        _controller.NotifyConfigMutated(reconcileHotkeys: false);
+    }
+
+    private void OnSplitValidationFeedback(string message, bool isError) =>
+        ShowBanner(SplitsFeedbackBanner, SplitsFeedbackText, message, isError);
 
     private void OnRestoreDefaultSplitsClick(object sender, RoutedEventArgs e)
     {
         SaveStatusText.Text = "저장 중...";
+        var profile = _controller.ConfigService.Current.GetActiveProfile();
         var defaults = SplitPresets.CreateDefaultHotkeys();
-        var usedByZones = _controller.ConfigService.Current.CustomZones
-            .Where(z => z.Hotkey is not null)
-            .Select(z => z.Hotkey!.GetCanonicalSignature())
+        var defaultSigs = defaults.Values
+            .Where(b => b is not null)
+            .Select(b => b!.GetCanonicalSignature())
             .ToHashSet(StringComparer.Ordinal);
 
         foreach (var (id, defBinding) in defaults)
+            profile.SplitHotkeys[id] = defBinding;
+
+        // Clear any colliding utility or zone bindings so defaults register cleanly
+        foreach (var utilKey in profile.UtilityHotkeys.Keys.ToList())
         {
-            if (defBinding is not null && usedByZones.Contains(defBinding.GetCanonicalSignature()))
-            {
-                // Keep split default clean by clearing conflicting zone hotkey or skipping
-                _controller.ConfigService.Current.SplitHotkeys[id] = defBinding;
-                foreach (var z in _controller.ConfigService.Current.CustomZones)
-                {
-                    if (z.Hotkey is not null && z.Hotkey.GetCanonicalSignature() == defBinding.GetCanonicalSignature())
-                        z.Hotkey = null;
-                }
-            }
-            else
-            {
-                _controller.ConfigService.Current.SplitHotkeys[id] = defBinding;
-            }
+            var b = profile.UtilityHotkeys[utilKey];
+            if (b is not null && defaultSigs.Contains(b.GetCanonicalSignature()))
+                profile.UtilityHotkeys[utilKey] = null;
+        }
+        foreach (var z in _controller.ConfigService.Current.CustomZones)
+        {
+            if (z.Hotkey is not null && defaultSigs.Contains(z.Hotkey.GetCanonicalSignature()))
+                z.Hotkey = null;
         }
 
         _controller.NotifyConfigMutated(reconcileHotkeys: true);
-        ShowBanner(SplitsFeedbackBanner, SplitsFeedbackText, "13종 기본 분할 단축키를 기본값으로 복원했습니다.", isError: false);
+        ShowBackupFeedback($"'{profile.Name}'의 13종 기본 분할 단축키를 기본값으로 복원했습니다.", isError: false);
     }
 
-    private void OnClearAllSplitsClick(object sender, RoutedEventArgs e)
+    private void OnResetAllSplitsClick(object sender, RoutedEventArgs e)
     {
+        var profile = _controller.ConfigService.Current.GetActiveProfile();
+        var confirm = new ConfirmDialog(
+            title: "단축키 초기화",
+            message: $"현재 프로필('{profile.Name}')에 설정된 모든 기본 분할 및 유틸리티 단축키가 지워집니다.\n정말 초기화하시겠습니까?",
+            confirmLabel: "초기화")
+        {
+            Owner = this
+        };
+
+        if (confirm.ShowDialog() != true)
+            return;
+
         SaveStatusText.Text = "저장 중...";
-        _controller.ConfigService.Current.SplitHotkeys = SplitPresets.CreateEmptyHotkeys();
+        profile.SplitHotkeys = SplitPresets.CreateEmptyHotkeys();
+        profile.UtilityHotkeys = UtilityActions.CreateEmptyHotkeys();
         _controller.NotifyConfigMutated(reconcileHotkeys: true);
-        ShowBanner(SplitsFeedbackBanner, SplitsFeedbackText, "기본 분할 단축키를 모두 비웠습니다.", isError: false);
+        ShowBackupFeedback($"'{profile.Name}'의 모든 분할·유틸 단축키를 초기화했습니다.", isError: false);
+    }
+
+    private void ShowBackupFeedback(string message, bool isError)
+    {
+        BackupFeedbackText.Text = message;
+        BackupFeedbackText.SetResourceReference(TextBlock.ForegroundProperty, isError ? "DangerBrush" : "OkBrush");
+        BackupFeedbackText.Visibility = Visibility.Visible;
     }
 
     private void OnDismissQuickStartClick(object sender, RoutedEventArgs e)
@@ -406,7 +673,7 @@ public partial class MainWindow : Window
     }
 
     // =========================================================================
-    // TAB 2: 지정 영역 설정 (Preview + Compact Form + Drag-Reorder List)
+    // TAB 2: 지정 영역 설정 (Interactive Preview + Spotlight + B안 + Capture)
     // =========================================================================
 
     private CustomZone? GetSelectedZone() =>
@@ -430,15 +697,16 @@ public partial class MainWindow : Window
 
         if (zones.Count == 0)
         {
-            SavedZonesListPanel.Children.Add(new TextBlock
+            var empty = new TextBlock
             {
                 Text = "저장된 지정 영역이 없습니다.\n상단의 '+ 영역 추가'를 눌러 추가해 보세요.",
                 FontSize = 12,
-                Foreground = (Brush)FindResource("Ink48Brush"),
                 TextWrapping = TextWrapping.Wrap,
                 TextAlignment = TextAlignment.Center,
                 Margin = new Thickness(8, 28, 8, 8)
-            });
+            };
+            empty.SetResourceReference(TextBlock.ForegroundProperty, "Ink48Brush");
+            SavedZonesListPanel.Children.Add(empty);
             return;
         }
 
@@ -456,8 +724,6 @@ public partial class MainWindow : Window
         var card = new Border
         {
             Tag = zone.Id,
-            Background = isSelected ? (Brush)FindResource("PrimaryTintBrush") : (Brush)FindResource("CanvasBrush"),
-            BorderBrush = isSelected ? (Brush)FindResource("PrimaryBrush") : (Brush)FindResource("HairlineBrush"),
             BorderThickness = new Thickness(isSelected ? 1.5 : 1),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(8, 7, 8, 7),
@@ -465,58 +731,61 @@ public partial class MainWindow : Window
             Cursor = Cursors.Hand,
             AllowDrop = true
         };
+        card.SetResourceReference(Border.BackgroundProperty, isSelected ? "PrimaryTintBrush" : "CanvasBrush");
+        card.SetResourceReference(Border.BorderBrushProperty, isSelected ? "PrimaryBrush" : "HairlineBrush");
 
         var outerGrid = new Grid();
         outerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         outerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        // Drag grip (⋮⋮)
         var grip = new TextBlock
         {
             Text = "⋮⋮",
             FontSize = 12,
-            Foreground = new SolidColorBrush(Color.FromRgb(0xA0, 0xA0, 0xA8)),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 6, 0),
             Cursor = Cursors.SizeAll
         };
+        grip.SetResourceReference(TextBlock.ForegroundProperty, "Ink48Brush");
         Grid.SetColumn(grip, 0);
         outerGrid.Children.Add(grip);
 
         var body = new StackPanel();
         Grid.SetColumn(body, 1);
 
-        // Line 1: #Order badge + Zone Name (NO coordinates, NO arrows)
         var line1 = new StackPanel { Orientation = Orientation.Horizontal };
         var numBadge = new Border
         {
-            Background = isSelected ? (Brush)FindResource("PrimaryBrush") : (Brush)FindResource("ParchmentBrush"),
             CornerRadius = new CornerRadius(4),
             Padding = new Thickness(5, 1, 5, 1),
             Margin = new Thickness(0, 0, 6, 0),
             VerticalAlignment = VerticalAlignment.Center
         };
-        numBadge.Child = new TextBlock
+        numBadge.SetResourceReference(Border.BackgroundProperty, isSelected ? "PrimaryBrush" : "ParchmentBrush");
+        var numTb = new TextBlock
         {
             Text = $"#{displayIndex + 1}",
             FontSize = 11.5,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = isSelected ? Brushes.White : (Brush)FindResource("Ink48Brush")
+            FontWeight = FontWeights.SemiBold
         };
+        if (isSelected) numTb.Foreground = Brushes.White;
+        else numTb.SetResourceReference(TextBlock.ForegroundProperty, "Ink48Brush");
+        numBadge.Child = numTb;
         line1.Children.Add(numBadge);
-        line1.Children.Add(new TextBlock
+
+        var nameTb = new TextBlock
         {
             Text = zone.Name,
             FontSize = 12.5,
             FontWeight = FontWeights.SemiBold,
-            Foreground = (Brush)FindResource("InkBrush"),
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxWidth = 140,
             VerticalAlignment = VerticalAlignment.Center
-        });
+        };
+        nameTb.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
+        line1.Children.Add(nameTb);
         body.Children.Add(line1);
 
-        // Line 2: Hotkey badge ('단축키 미지정' when null) + 스냅 / 스냅 꺼짐
         var line2 = new Grid { Margin = new Thickness(0, 5, 0, 0) };
         line2.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         line2.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -524,22 +793,21 @@ public partial class MainWindow : Window
         bool hasConflict = _controller.HotkeyService.GetZoneState(zone.Id) == HotkeyRegistrationState.ConflictExternal;
         var hotkeyPill = new Border
         {
-            Background = hasConflict ? (Brush)FindResource("WarnBgBrush") : (Brush)FindResource("ParchmentBrush"),
             CornerRadius = new CornerRadius(4),
             Padding = new Thickness(6, 1.5, 6, 1.5),
             HorizontalAlignment = HorizontalAlignment.Left
         };
-        hotkeyPill.Child = new TextBlock
+        hotkeyPill.SetResourceReference(Border.BackgroundProperty, hasConflict ? "WarnBgBrush" : "ParchmentBrush");
+        var hkTb = new TextBlock
         {
             Text = zone.Hotkey is null
                 ? "단축키 미지정"
                 : (hasConflict ? $"⚠ {zone.Hotkey.ToDisplayString()}" : zone.Hotkey.ToDisplayString()),
             FontSize = 11.5,
-            Foreground = hasConflict
-                ? (Brush)FindResource("WarnBrush")
-                : (zone.Hotkey is null ? (Brush)FindResource("Ink48Brush") : (Brush)FindResource("Ink80Brush")),
             TextTrimming = TextTrimming.CharacterEllipsis
         };
+        hkTb.SetResourceReference(TextBlock.ForegroundProperty, hasConflict ? "WarnBrush" : (zone.Hotkey is null ? "Ink48Brush" : "Ink80Brush"));
+        hotkeyPill.Child = hkTb;
         Grid.SetColumn(hotkeyPill, 0);
         line2.Children.Add(hotkeyPill);
 
@@ -548,10 +816,10 @@ public partial class MainWindow : Window
             Text = zone.EnableDragSnap ? "스냅" : "스냅 꺼짐",
             FontSize = 11.5,
             FontWeight = FontWeights.SemiBold,
-            Foreground = zone.EnableDragSnap ? (Brush)FindResource("PrimaryBrush") : (Brush)FindResource("Ink48Brush"),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(6, 0, 0, 0)
         };
+        snapText.SetResourceReference(TextBlock.ForegroundProperty, zone.EnableDragSnap ? "PrimaryBrush" : "Ink48Brush");
         Grid.SetColumn(snapText, 1);
         line2.Children.Add(snapText);
 
@@ -559,7 +827,6 @@ public partial class MainWindow : Window
         outerGrid.Children.Add(body);
         card.Child = outerGrid;
 
-        // Selection + Drag-and-drop reordering handlers
         card.PreviewMouseLeftButtonDown += (s, e) =>
         {
             _dragStartPoint = e.GetPosition(null);
@@ -621,8 +888,7 @@ public partial class MainWindow : Window
     private void HighlightDropTarget(Border targetCard, bool topHalf)
     {
         ClearDragDropVisualHighlights();
-        var primary = (Brush)FindResource("PrimaryBrush");
-        targetCard.BorderBrush = primary;
+        targetCard.SetResourceReference(Border.BorderBrushProperty, "PrimaryBrush");
         targetCard.BorderThickness = topHalf
             ? new Thickness(1, 3, 1, 1)
             : new Thickness(1, 1, 1, 3);
@@ -635,7 +901,7 @@ public partial class MainWindow : Window
             if (child is Border b && b.Tag is string id)
             {
                 bool isSel = string.Equals(id, _selectedZoneId, StringComparison.Ordinal);
-                b.BorderBrush = isSel ? (Brush)FindResource("PrimaryBrush") : (Brush)FindResource("HairlineBrush");
+                b.SetResourceReference(Border.BorderBrushProperty, isSel ? "PrimaryBrush" : "HairlineBrush");
                 b.BorderThickness = new Thickness(isSel ? 1.5 : 1);
             }
         }
@@ -709,8 +975,9 @@ public partial class MainWindow : Window
         if (work.IsEmpty)
             return;
 
+        int marginDip = _controller.ConfigService.Current.General.ScreenMarginPx;
         var zones = _controller.ConfigService.Current.CustomZones
-            .OrderByDescending(z => z.Order) // Draw lower-priority first so higher-priority stays visible
+            .OrderByDescending(z => z.Order)
             .ToList();
 
         CustomZone? selectedZone = null;
@@ -718,13 +985,13 @@ public partial class MainWindow : Window
 
         foreach (var zone in zones)
         {
-            var computed = LayoutMath.ComputeCustomZoneRect(monitor, zone);
+            var computed = LayoutMath.ComputeCustomZoneRect(monitor, zone, marginDip);
             bool isSel = string.Equals(zone.Id, _selectedZoneId, StringComparison.Ordinal);
             if (isSel)
             {
                 selectedZone = zone;
                 selectedComputed = computed;
-                continue; // Draw selected zone on top
+                continue;
             }
             DrawPreviewZoneElement(zone, computed.Rect, work, cw, ch, isSelected: false);
         }
@@ -765,16 +1032,21 @@ public partial class MainWindow : Window
             Width = rw,
             Height = rh,
             CornerRadius = new CornerRadius(6),
-            Background = isSelected
-                ? (Brush)FindResource("PrimaryTintStrongBrush")
-                : new SolidColorBrush(Color.FromArgb(0x0D, 0x1D, 0x1D, 0x1F)),
-            BorderBrush = isSelected
-                ? (Brush)FindResource("PrimaryBrush")
-                : new SolidColorBrush(Color.FromRgb(0xB8, 0xB8, 0xC2)),
             BorderThickness = new Thickness(isSelected ? 2 : 1),
             Cursor = Cursors.Hand,
             Padding = new Thickness(6, 4, 6, 4)
         };
+        if (isSelected)
+        {
+            border.SetResourceReference(Border.BackgroundProperty, "PrimaryTintStrongBrush");
+            border.SetResourceReference(Border.BorderBrushProperty, "PrimaryBrush");
+        }
+        else
+        {
+            border.SetResourceReference(Border.BackgroundProperty, "ParchmentBrush");
+            border.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
+            border.Opacity = 0.78;
+        }
 
         var grid = new Grid();
         var title = new TextBlock
@@ -782,32 +1054,33 @@ public partial class MainWindow : Window
             Text = $"#{zone.Order + 1} {zone.Name}",
             FontSize = 11.5,
             FontWeight = isSelected ? FontWeights.SemiBold : FontWeights.Normal,
-            Foreground = isSelected ? (Brush)FindResource("PrimaryBrush") : (Brush)FindResource("Ink48Brush"),
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Top,
             HorizontalAlignment = HorizontalAlignment.Left
         };
+        title.SetResourceReference(TextBlock.ForegroundProperty, isSelected ? "PrimaryBrush" : "Ink48Brush");
         grid.Children.Add(title);
 
         if (isSelected && rw >= 85 && rh >= 42)
         {
             var sizeBadge = new Border
             {
-                Background = new SolidColorBrush(Color.FromArgb(0xE6, 0xFF, 0xFF, 0xFF)),
-                BorderBrush = (Brush)FindResource("HairlineBrush"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(4),
                 Padding = new Thickness(5, 1, 5, 1),
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Bottom
             };
-            sizeBadge.Child = new TextBlock
+            sizeBadge.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
+            sizeBadge.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
+            var sizeTb = new TextBlock
             {
                 Text = $"{rect.Width}×{rect.Height} px",
                 FontSize = 11,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = (Brush)FindResource("PrimaryBrush")
+                FontWeight = FontWeights.SemiBold
             };
+            sizeTb.SetResourceReference(TextBlock.ForegroundProperty, "PrimaryBrush");
+            sizeBadge.Child = sizeTb;
             grid.Children.Add(sizeBadge);
         }
 
@@ -816,12 +1089,10 @@ public partial class MainWindow : Window
         Canvas.SetTop(border, ry);
         ZonePreviewCanvas.Children.Add(border);
 
-        // v1.1: Render 8 crisp resize handles on the selected zone inside preview
         if (isSelected)
         {
             var zoneDipRect = new Rect(rx, ry, rw, rh);
-            var primaryBrush = (Brush)FindResource("PrimaryBrush");
-            foreach (var (handle, pt) in GetPreviewHandlePoints(zoneDipRect))
+            foreach (var (_, pt) in GetPreviewHandlePoints(zoneDipRect))
             {
                 var dot = new Border
                 {
@@ -829,10 +1100,10 @@ public partial class MainWindow : Window
                     Height = PreviewHandleSize,
                     CornerRadius = new CornerRadius(2.5),
                     Background = Brushes.White,
-                    BorderBrush = primaryBrush,
                     BorderThickness = new Thickness(1.5),
                     IsHitTestVisible = false
                 };
+                dot.SetResourceReference(Border.BorderBrushProperty, "PrimaryBrush");
                 Canvas.SetLeft(dot, pt.X - PreviewHandleSize / 2.0);
                 Canvas.SetTop(dot, pt.Y - PreviewHandleSize / 2.0);
                 ZonePreviewCanvas.Children.Add(dot);
@@ -850,12 +1121,12 @@ public partial class MainWindow : Window
         var monitor = GetSelectedPreviewMonitor();
         var work = monitor.WorkArea;
         if (work.IsEmpty) return;
+        int marginDip = _controller.ConfigService.Current.General.ScreenMarginPx;
 
-        // 1. Check 8 resize handles on the currently selected zone first
         var currentSel = GetSelectedZone();
         if (currentSel is not null)
         {
-            var selRect = LayoutMath.ComputeCustomZoneRect(monitor, currentSel).Rect;
+            var selRect = LayoutMath.ComputeCustomZoneRect(monitor, currentSel, marginDip).Rect;
             var selDip = PixelToPreviewCanvasRect(selRect, work, cw, ch);
             var handle = HitTestPreviewHandle(pos, selDip);
             if (handle != ZoneDragHandle.None)
@@ -866,13 +1137,12 @@ public partial class MainWindow : Window
             }
         }
 
-        // 2. Hit-test zones at cursor (inner-protection + Order priority)
         int px = work.Left + LayoutMath.RoundAway(pos.X * work.Width / cw);
         int py = work.Top + LayoutMath.RoundAway(pos.Y * work.Height / ch);
 
         var allZones = _controller.ConfigService.Current.CustomZones;
         var candidates = allZones
-            .Select(z => (Zone: z, Rect: LayoutMath.ComputeCustomZoneRect(monitor, z).Rect))
+            .Select(z => (Zone: z, Rect: LayoutMath.ComputeCustomZoneRect(monitor, z, marginDip).Rect))
             .Where(item => item.Rect.Contains(px, py))
             .ToList();
 
@@ -890,7 +1160,6 @@ public partial class MainWindow : Window
             SyncAllUiFromState();
         }
 
-        // Immediately start move drag + live spotlight on the selected zone
         StartPreviewDrag(picked.Zone, picked.Rect, ZoneDragHandle.Move, pos, monitor);
         e.Handled = true;
     }
@@ -937,7 +1206,6 @@ public partial class MainWindow : Window
             monitor.ScaleY,
             zone.Unit);
 
-        // Hold Shift inside miniature preview for magnetic snapping to 1/4, 1/3, 1/2 & sibling edges
         if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
         {
             var siblings = _controller.ConfigService.Current.CustomZones
@@ -962,8 +1230,8 @@ public partial class MainWindow : Window
 
         RenderZonePreview();
 
-        // Real-screen spotlight cutout right behind MainWindow!
-        var liveRect = LayoutMath.ComputeCustomZoneRect(monitor, zone).Rect;
+        int marginDip = _controller.ConfigService.Current.General.ScreenMarginPx;
+        var liveRect = LayoutMath.ComputeCustomZoneRect(monitor, zone, marginDip).Rect;
         nint mainHwnd = new WindowInteropHelper(this).Handle;
         _controller.OverlayManager.ShowSpotlight(monitor, zone, liveRect, mainHwnd);
     }
@@ -997,8 +1265,6 @@ public partial class MainWindow : Window
         _previewDragMutated = false;
 
         ZonePreviewCanvas.CaptureMouse();
-
-        // Show live spotlight immediately on press so user sees exact screen coverage right away
         nint mainHwnd = new WindowInteropHelper(this).Handle;
         _controller.OverlayManager.ShowSpotlight(monitor, zone, initialRect, mainHwnd);
     }
@@ -1012,7 +1278,6 @@ public partial class MainWindow : Window
         if (ZonePreviewCanvas.IsMouseCaptured)
             ZonePreviewCanvas.ReleaseMouseCapture();
 
-        // Immediately hide & shrink spotlight overlay back to 1x1
         _controller.OverlayManager.HideAll();
 
         var zone = GetSelectedZone();
@@ -1040,10 +1305,11 @@ public partial class MainWindow : Window
 
     private void UpdatePreviewHoverCursor(Point pos, MonitorSnapshot monitor, double cw, double ch)
     {
+        int marginDip = _controller.ConfigService.Current.General.ScreenMarginPx;
         var currentSel = GetSelectedZone();
         if (currentSel is not null)
         {
-            var selRect = LayoutMath.ComputeCustomZoneRect(monitor, currentSel).Rect;
+            var selRect = LayoutMath.ComputeCustomZoneRect(monitor, currentSel, marginDip).Rect;
             var selDip = PixelToPreviewCanvasRect(selRect, monitor.WorkArea, cw, ch);
             var h = HitTestPreviewHandle(pos, selDip);
             if (h != ZoneDragHandle.None)
@@ -1135,7 +1401,6 @@ public partial class MainWindow : Window
         zones.Add(newZone);
         _selectedZoneId = newZone.Id;
 
-        // Switch preview monitor dropdown to the captured window's monitor if found
         int monIdx = -1;
         for (int i = 0; i < _monitors.Count; i++)
         {
@@ -1171,7 +1436,6 @@ public partial class MainWindow : Window
             _selectedZoneId,
             preferredUnit);
 
-        // Temporarily hide MainWindow so user has a completely unobstructed view of the real desktop
         Hide();
         bool? applied;
         try
@@ -1286,7 +1550,6 @@ public partial class MainWindow : Window
         var zone = GetSelectedZone();
         if (zone is null) return;
 
-        // Normalize bounds gently on blur
         if (zone.Unit == ZoneUnit.Percentage)
         {
             zone.Width = Math.Clamp(zone.Width, 5, 100);
@@ -1322,26 +1585,15 @@ public partial class MainWindow : Window
         var newUnit = UnitDipRadio.IsChecked == true ? ZoneUnit.Dip : ZoneUnit.Percentage;
         if (zone.Unit == newUnit) return;
 
-        // Convert coordinates cleanly using selected reference monitor
         var monitor = GetSelectedPreviewMonitor();
         var currentPx = LayoutMath.ComputeCustomZoneRect(monitor, zone).Rect;
-        var work = monitor.WorkArea;
+        var coords = LayoutMath.PixelRectToZoneCoordinates(currentPx, monitor, newUnit);
 
         zone.Unit = newUnit;
-        if (newUnit == ZoneUnit.Dip)
-        {
-            zone.X = Math.Round((currentPx.Left - work.Left) / monitor.ScaleX, 0);
-            zone.Y = Math.Round((currentPx.Top - work.Top) / monitor.ScaleY, 0);
-            zone.Width = Math.Max(LayoutMath.MinDipDimension, Math.Round(currentPx.Width / monitor.ScaleX, 0));
-            zone.Height = Math.Max(LayoutMath.MinDipDimension, Math.Round(currentPx.Height / monitor.ScaleY, 0));
-        }
-        else
-        {
-            zone.X = Math.Round((currentPx.Left - work.Left) * 100.0 / work.Width, 1);
-            zone.Y = Math.Round((currentPx.Top - work.Top) * 100.0 / work.Height, 1);
-            zone.Width = Math.Clamp(Math.Round(currentPx.Width * 100.0 / work.Width, 1), 5, 100);
-            zone.Height = Math.Clamp(Math.Round(currentPx.Height * 100.0 / work.Height, 1), 5, 100);
-        }
+        zone.X = coords.X;
+        zone.Y = coords.Y;
+        zone.Width = coords.Width;
+        zone.Height = coords.Height;
 
         SaveStatusText.Text = "저장 중...";
         _controller.NotifyConfigMutated(reconcileHotkeys: false);
@@ -1376,21 +1628,51 @@ public partial class MainWindow : Window
         _controller.NotifyConfigMutated(reconcileHotkeys: false);
     }
 
-    private void OnZoneValidationFeedback(string message, bool isError)
-    {
+    private void OnZoneValidationFeedback(string message, bool isError) =>
         ShowBanner(ZonesFeedbackBanner, ZonesFeedbackText, message, isError);
-    }
 
     private void OnPreviewMonitorChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_suppressUiEvents)
+        {
+            UpdatePreviewAspectBox();
             RenderZonePreview();
+        }
+    }
+
+    private void OnPreviewViewportSizeChanged(object sender, SizeChangedEventArgs e) => UpdatePreviewAspectBox();
+
+    private void UpdatePreviewAspectBox()
+    {
+        if (PreviewViewportContainer is null || PreviewMonitorFrame is null || _monitors.Count == 0)
+            return;
+
+        double availW = PreviewViewportContainer.ActualWidth;
+        double availH = PreviewViewportContainer.ActualHeight;
+        if (availW < 40 || availH < 40)
+            return;
+
+        var monitor = GetSelectedPreviewMonitor();
+        double monW = Math.Max(1, monitor.MonitorBounds.Width);
+        double monH = Math.Max(1, monitor.MonitorBounds.Height);
+        double aspect = monW / monH; // e.g., 16:9 (1.778), 21:9 (2.389), or 9:16 portrait (0.5625)
+
+        double boxW = availW;
+        double boxH = boxW / aspect;
+        if (boxH > availH)
+        {
+            boxH = availH;
+            boxW = boxH * aspect;
+        }
+
+        PreviewMonitorFrame.Width = Math.Max(60, Math.Floor(boxW));
+        PreviewMonitorFrame.Height = Math.Max(40, Math.Floor(boxH));
     }
 
     private void OnPreviewCanvasSizeChanged(object sender, SizeChangedEventArgs e) => RenderZonePreview();
 
     // =========================================================================
-    // TAB 3: 일반 설정 & Shared Controls
+    // TAB 3: 일반 설정 (Snap UX, Theme, Gap/Margin, OSD, Blacklist, Startup, Backup)
     // =========================================================================
 
     private void OnSnapToggleChanged(object sender, RoutedEventArgs e)
@@ -1399,6 +1681,187 @@ public partial class MainWindow : Window
         bool isChecked = sender is CheckBox cb && cb.IsChecked == true;
         SaveStatusText.Text = "저장 중...";
         _controller.SetShiftDragSnapEnabled(isChecked, fromUserToggle: true);
+    }
+
+    private void OnSnapUxOptionChanged(object sender, RoutedEventArgs e)
+    {
+        if (_suppressUiEvents) return;
+        var gen = _controller.ConfigService.Current.General;
+        gen.SnapMode = SnapModeToggleRadio.IsChecked == true
+            ? SnapActivationMode.ToggleShiftTap
+            : SnapActivationMode.HoldShift;
+        gen.SnapToNearestZone = SnapNearestCheck.IsChecked == true;
+        gen.EnableAdjacentZoneMerge = SnapMergeCheck.IsChecked == true;
+        SaveStatusText.Text = "저장 중...";
+        _controller.NotifyConfigMutated(reconcileHotkeys: false);
+    }
+
+    private void OnThemeOptionClick(object sender, RoutedEventArgs e)
+    {
+        if (_suppressUiEvents) return;
+        var pref =
+            ThemeDarkRadio.IsChecked == true ? ThemePreference.Dark :
+            ThemeLightRadio.IsChecked == true ? ThemePreference.Light :
+            ThemePreference.System;
+        SaveStatusText.Text = "저장 중...";
+        _controller.SetTheme(pref);
+    }
+
+    private void OnGapMarginLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_suppressUiEvents) return;
+        var gen = _controller.ConfigService.Current.General;
+        if (int.TryParse(WindowGapBox.Text.Trim(), out int gap))
+            gen.WindowGapPx = Math.Clamp(gap, 0, 32);
+        if (int.TryParse(ScreenMarginBox.Text.Trim(), out int margin))
+            gen.ScreenMarginPx = Math.Clamp(margin, 0, 32);
+
+        _suppressUiEvents = true;
+        WindowGapBox.Text = gen.WindowGapPx.ToString(CultureInfo.InvariantCulture);
+        ScreenMarginBox.Text = gen.ScreenMarginPx.ToString(CultureInfo.InvariantCulture);
+        _suppressUiEvents = false;
+
+        SaveStatusText.Text = "저장 중...";
+        _controller.NotifyConfigMutated(reconcileHotkeys: false);
+    }
+
+    private void OnOsdToggleClick(object sender, RoutedEventArgs e)
+    {
+        if (_suppressUiEvents) return;
+        _controller.ConfigService.Current.General.EnableOsdToast = OsdToastToggle.IsChecked == true;
+        SaveStatusText.Text = "저장 중...";
+        _controller.NotifyConfigMutated(reconcileHotkeys: false);
+    }
+
+    private void RebuildExcludedAppChips()
+    {
+        ExcludedAppsChipsPanel.Children.Clear();
+        var list = _controller.ConfigService.Current.General.ExcludedProcessNames;
+
+        if (list.Count == 0)
+        {
+            var empty = new TextBlock { Text = "등록된 제외 앱이 없습니다.", FontSize = 12 };
+            empty.SetResourceReference(TextBlock.ForegroundProperty, "Ink48Brush");
+            ExcludedAppsChipsPanel.Children.Add(empty);
+            return;
+        }
+
+        foreach (string proc in list)
+        {
+            var chip = new Border
+            {
+                CornerRadius = new CornerRadius(6),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(8, 3, 5, 3),
+                Margin = new Thickness(0, 0, 6, 6)
+            };
+            chip.SetResourceReference(Border.BackgroundProperty, "ParchmentBrush");
+            chip.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
+
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            var tb = new TextBlock { Text = proc, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+            tb.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
+            row.Children.Add(tb);
+
+            string targetProc = proc;
+            var removeBtn = new Button
+            {
+                Content = "✕",
+                Style = (Style)FindResource("ClearIconButtonStyle"),
+                Width = 18,
+                Height = 18,
+                FontSize = 10,
+                Margin = new Thickness(4, 0, 0, 0)
+            };
+            removeBtn.Click += (_, _) => RemoveExcludedApp(targetProc);
+            row.Children.Add(removeBtn);
+
+            chip.Child = row;
+            ExcludedAppsChipsPanel.Children.Add(chip);
+        }
+    }
+
+    private void OnOpenAppPickerClick(object sender, RoutedEventArgs e)
+    {
+        var picker = new AppPickerDialog(
+            _controller.InstalledAppSearch,
+            _controller.ConfigService.Current.General.ExcludedProcessNames)
+        {
+            Owner = this
+        };
+
+        if (picker.ShowDialog() != true || picker.SelectedProcessNames.Count == 0)
+            return;
+
+        var list = _controller.ConfigService.Current.General.ExcludedProcessNames;
+        bool addedAny = false;
+        foreach (string raw in picker.SelectedProcessNames)
+        {
+            string normalized = ConfigValidator.NormalizeProcessName(raw);
+            if (!string.IsNullOrEmpty(normalized) &&
+                !list.Any(s => string.Equals(s, normalized, StringComparison.OrdinalIgnoreCase)))
+            {
+                list.Add(normalized);
+                addedAny = true;
+            }
+        }
+
+        if (addedAny)
+        {
+            list.Sort(StringComparer.OrdinalIgnoreCase);
+            SaveStatusText.Text = "저장 중...";
+            _controller.NotifyConfigMutated(reconcileHotkeys: false);
+        }
+    }
+
+    private void RemoveExcludedApp(string procName)
+    {
+        var list = _controller.ConfigService.Current.General.ExcludedProcessNames;
+        list.RemoveAll(s => string.Equals(s, procName, StringComparison.OrdinalIgnoreCase));
+        SaveStatusText.Text = "저장 중...";
+        _controller.NotifyConfigMutated(reconcileHotkeys: false);
+    }
+
+    private void OnExportConfigClick(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SaveFileDialog
+        {
+            Title = "Keytile 설정 내보내기",
+            Filter = "JSON 설정 파일 (*.json)|*.json",
+            FileName = $"keytile-backup-{DateTime.Now:yyyyMMdd}.json"
+        };
+        if (dlg.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            _controller.ConfigService.ExportToFile(dlg.FileName);
+            BackupFeedbackText.Text = $"설정을 내보냈습니다: {System.IO.Path.GetFileName(dlg.FileName)}";
+            BackupFeedbackText.SetResourceReference(TextBlock.ForegroundProperty, "OkBrush");
+            BackupFeedbackText.Visibility = Visibility.Visible;
+        }
+        catch (Exception ex)
+        {
+            BackupFeedbackText.Text = $"내보내기 실패: {ex.Message}";
+            BackupFeedbackText.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
+            BackupFeedbackText.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void OnImportConfigClick(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Keytile 설정 가져오기",
+            Filter = "JSON 설정 파일 (*.json)|*.json"
+        };
+        if (dlg.ShowDialog(this) != true)
+            return;
+
+        var (ok, msg) = _controller.ImportConfigFromFile(dlg.FileName);
+        BackupFeedbackText.Text = msg;
+        BackupFeedbackText.SetResourceReference(TextBlock.ForegroundProperty, ok ? "OkBrush" : "DangerBrush");
+        BackupFeedbackText.Visibility = Visibility.Visible;
     }
 
     private void OnSidebarPrivilegeClick(object sender, RoutedEventArgs e) => SelectTab(2);
@@ -1451,7 +1914,11 @@ public partial class MainWindow : Window
 
         if (NavZones.IsChecked == true)
         {
-            Dispatcher.BeginInvoke(RenderZonePreview);
+            Dispatcher.BeginInvoke(() =>
+            {
+                UpdatePreviewAspectBox();
+                RenderZonePreview();
+            });
         }
     }
 
@@ -1467,7 +1934,6 @@ public partial class MainWindow : Window
         if (e.Key != Key.Delete || NavZones.IsChecked != true)
             return;
 
-        // Guard: NEVER delete a zone while editing a TextBox or recording a Hotkey!
         if (Keyboard.FocusedElement is TextBox or HotkeyRecorderControl)
             return;
 
@@ -1480,10 +1946,8 @@ public partial class MainWindow : Window
 
     private void OnMinimizeClick(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 
-    private void OnMaximizeRestoreClick(object sender, RoutedEventArgs e)
-    {
+    private void OnMaximizeRestoreClick(object sender, RoutedEventArgs e) =>
         WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-    }
 
     private void OnCloseToTrayClick(object sender, RoutedEventArgs e) => Close();
 
@@ -1493,16 +1957,16 @@ public partial class MainWindow : Window
         OuterFrame.BorderThickness = WindowState == WindowState.Maximized ? new Thickness(0) : new Thickness(1);
     }
 
+    private void OnThemeChanged(bool _) => Dispatcher.BeginInvoke(SyncAllUiFromState);
     private void OnControllerStateChanged() => Dispatcher.BeginInvoke(SyncAllUiFromState);
-
     private void OnConfigSaved() => Dispatcher.BeginInvoke(() => SaveStatusText.Text = "자동 저장됨");
-
     private void RefreshHotkeyConflictStates() => Dispatcher.BeginInvoke(SyncAllUiFromState);
 
     private void OnWindowClosed(object? sender, EventArgs e)
     {
         EndPreviewDrag(commit: true);
         _controller.OverlayManager.HideAll();
+        ThemeManager.ThemeChanged -= OnThemeChanged;
         _controller.StateChanged -= OnControllerStateChanged;
         _controller.ConfigSaved -= OnConfigSaved;
         _controller.HotkeyService.RegistrationsUpdated -= RefreshHotkeyConflictStates;
@@ -1518,18 +1982,9 @@ public partial class MainWindow : Window
 
         banner.Visibility = Visibility.Visible;
         text.Text = message;
-        if (isError)
-        {
-            banner.Background = (Brush)FindResource("DangerBgBrush");
-            banner.BorderBrush = new SolidColorBrush(Color.FromArgb(0x40, 0xC9, 0x34, 0x2B));
-            text.Foreground = (Brush)FindResource("DangerBrush");
-        }
-        else
-        {
-            banner.Background = (Brush)FindResource("WarnBgBrush");
-            banner.BorderBrush = new SolidColorBrush(Color.FromArgb(0x40, 0x9A, 0x67, 0x00));
-            text.Foreground = (Brush)FindResource("WarnBrush");
-        }
+        banner.SetResourceReference(Border.BackgroundProperty, isError ? "DangerBgBrush" : "WarnBgBrush");
+        banner.SetResourceReference(Border.BorderBrushProperty, isError ? "DangerBrush" : "WarnBrush");
+        text.SetResourceReference(TextBlock.ForegroundProperty, isError ? "DangerBrush" : "WarnBrush");
     }
 
     private static string FormatNumeric(double val) =>

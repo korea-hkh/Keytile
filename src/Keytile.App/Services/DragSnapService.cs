@@ -32,6 +32,9 @@ internal sealed class Win32DragEnvironmentProbe : IDragEnvironmentProbe
     public bool IsShiftKeyDown() =>
         (NativeMethods.GetAsyncKeyState(NativeConstants.VK_SHIFT) & 0x8000) != 0;
 
+    public bool IsControlKeyDown() =>
+        (NativeMethods.GetAsyncKeyState(NativeConstants.VK_CONTROL) & 0x8000) != 0;
+
     public bool IsEscapeKeyDown() =>
         (NativeMethods.GetAsyncKeyState(NativeConstants.VK_ESCAPE) & 0x8000) != 0;
 
@@ -100,12 +103,15 @@ public sealed class DragSnapService : IDisposable
 
     public bool IsEnabled => _enabled;
 
+    public event Action<DragSnapCommit>? SnapCommitted;
+
     public DragSnapService(
         IMonitorService monitors,
         IWindowFilterService windowFilter,
         PlacementDispatcher placementDispatcher,
         ISnapOverlayController overlayController,
         Func<IReadOnlyList<CustomZone>> activeZonesProvider,
+        Func<DragSnapOptions>? optionsProvider = null,
         DiagnosticsService? diagnostics = null)
     {
         _windowFilter = windowFilter;
@@ -114,7 +120,7 @@ public sealed class DragSnapService : IDisposable
         _diagnostics = diagnostics;
 
         var probe = new Win32DragEnvironmentProbe(monitors, activeZonesProvider);
-        _stateMachine = new DragSnapStateMachine(SystemClock.Instance, probe);
+        _stateMachine = new DragSnapStateMachine(SystemClock.Instance, probe, optionsProvider);
 
         _pollTimer = new DispatcherTimer(DispatcherPriority.Render)
         {
@@ -209,6 +215,7 @@ public sealed class DragSnapService : IDisposable
                     commit.TargetMonitor,
                     commit.TargetVisibleRect,
                     isFromDragSnap: true);
+                SnapCommitted?.Invoke(commit);
             }
         }
     }

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Keytile.App.Models;
 using Keytile.App.Native;
 
@@ -6,6 +7,7 @@ namespace Keytile.App.Services;
 public interface IWindowFilterService
 {
     bool IsManageableWindow(nint hwnd);
+    bool IsManageableWindowIgnoringExclusions(nint hwnd) => IsManageableWindow(hwnd);
     bool IsWindowFullscreen(nint hwnd, MonitorSnapshot monitor);
 }
 
@@ -33,13 +35,24 @@ public sealed class WindowFilterService : IWindowFilterService
     };
 
     private readonly uint _ownProcessId;
+    private readonly Func<IReadOnlyCollection<string>>? _excludedProcessesProvider;
+    private readonly Func<nint>? _allowedOwnWindowProvider;
 
-    public WindowFilterService(uint? ownProcessId = null)
+    public WindowFilterService(
+        uint? ownProcessId = null,
+        Func<IReadOnlyCollection<string>>? excludedProcessesProvider = null,
+        Func<nint>? allowedOwnWindowProvider = null)
     {
         _ownProcessId = ownProcessId ?? (uint)Environment.ProcessId;
+        _excludedProcessesProvider = excludedProcessesProvider;
+        _allowedOwnWindowProvider = allowedOwnWindowProvider;
     }
 
-    public bool IsManageableWindow(nint hwnd)
+    public bool IsManageableWindow(nint hwnd) => IsManageableWindowCore(hwnd, applyExclusions: true);
+
+    public bool IsManageableWindowIgnoringExclusions(nint hwnd) => IsManageableWindowCore(hwnd, applyExclusions: false);
+
+    private bool IsManageableWindowCore(nint hwnd, bool applyExclusions)
     {
         if (hwnd == 0)
             return false;
@@ -51,8 +64,20 @@ public sealed class WindowFilterService : IWindowFilterService
             return false;
 
         _ = NativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
-        if (pid == 0 || pid == _ownProcessId)
+        if (pid == 0)
             return false;
+
+        if (pid == _ownProcessId)
+        {
+            // Allow tiling Keytile's own MainWindow (while strictly blocking overlays, tray popup, OSD, MessageWindow)
+            nint allowedOwn = _allowedOwnWindowProvider?.Invoke() ?? 0;
+            if (allowedOwn == 0 || hwnd != allowedOwn)
+                return false;
+        }
+        else if (applyExclusions && _excludedProcessesProvider is not null && IsProcessExcluded(pid))
+        {
+            return false;
+        }
 
         string className = GetClassName(hwnd);
         if (string.IsNullOrEmpty(className) || ExcludedClasses.Contains(className))
@@ -121,6 +146,24 @@ public sealed class WindowFilterService : IWindowFilterService
         }
 
         return false;
+    }
+
+    private bool IsProcessExcluded(uint pid)
+    {
+        var excluded = _excludedProcessesProvider?.Invoke();
+        if (excluded is null || excluded.Count == 0)
+            return false;
+
+        try
+        {
+            using var proc = Process.GetProcessById((int)pid);
+            string name = ConfigValidator.NormalizeProcessName(proc.ProcessName);
+            return excluded.Any(e => string.Equals(ConfigValidator.NormalizeProcessName(e), name, StringComparison.OrdinalIgnoreCase));
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static string GetClassName(nint hwnd)

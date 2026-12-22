@@ -5,6 +5,7 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/LightColors.xaml" />
                 <ResourceDictionary Source="Themes/KeytileTheme.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>

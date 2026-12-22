@@ -27,6 +27,17 @@ public sealed record CapturedWindowInfo(
     }
 }
 
+public sealed record RunningAppInfo(
+    string ProcessName,
+    string DisplayTitle)
+{
+    public string MenuLabel =>
+        string.IsNullOrWhiteSpace(DisplayTitle) ||
+        string.Equals(ProcessName, DisplayTitle, StringComparison.OrdinalIgnoreCase)
+            ? ProcessName
+            : $"{ProcessName} — {(DisplayTitle.Length > 28 ? DisplayTitle[..28] + "…" : DisplayTitle)}";
+}
+
 /// <summary>
 /// Enumerates visible, non-minimized manageable external windows in Win32 Z-order
 /// (most-recently-active external window first) and converts a selected window's visible
@@ -36,6 +47,7 @@ public sealed class WindowCaptureService
 {
     private readonly IMonitorService _monitors;
     private readonly IWindowFilterService _filter;
+    private readonly uint _ownPid = (uint)Environment.ProcessId;
 
     public WindowCaptureService(IMonitorService monitors, IWindowFilterService filter)
     {
@@ -48,7 +60,7 @@ public sealed class WindowCaptureService
         var allMonitors = _monitors.GetAllMonitors();
         var results = new List<CapturedWindowInfo>();
 
-        NativeMethods.EnumWindows((hwnd, _) =>
+        NativeMethods.EnumWindows((hwnd, lParam) =>
         {
             if (results.Count >= maxCount)
                 return false;
@@ -56,7 +68,12 @@ public sealed class WindowCaptureService
             if (NativeMethods.IsIconic(hwnd))
                 return true;
 
-            if (!_filter.IsManageableWindow(hwnd))
+            // Never list Keytile's own windows in capture menu
+            NativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
+            if (pid == 0 || pid == _ownPid)
+                return true;
+
+            if (!_filter.IsManageableWindowIgnoringExclusions(hwnd))
                 return true;
 
             if (!TryGetVisibleBounds(hwnd, out var bounds) || bounds.Width < 80 || bounds.Height < 80)
@@ -66,7 +83,6 @@ public sealed class WindowCaptureService
             if (mon is null)
                 return true;
 
-            // Match consistent Index from allMonitors
             var matchedMon = allMonitors.FirstOrDefault(m => m.Handle == mon.Handle) ?? mon;
 
             string title = ReadWindowTitle(hwnd);
@@ -79,6 +95,59 @@ public sealed class WindowCaptureService
         }, 0);
 
         return results;
+    }
+
+    /// <summary>
+    /// Enumerates ALL running external windowed applications WITHOUT applying ExcludedProcessNames filtering,
+    /// including minimized or non-resizable apps, so the blacklist search/picker always finds running programs.
+    /// </summary>
+    public IReadOnlyList<RunningAppInfo> GetRunningExternalApps(string? searchQuery = null, int maxCount = 24)
+    {
+        var seen = new Dictionary<string, RunningAppInfo>(StringComparer.OrdinalIgnoreCase);
+
+        NativeMethods.EnumWindows((hwnd, lParam) =>
+        {
+            if (!NativeMethods.IsWindowVisible(hwnd))
+                return true;
+
+            if (NativeMethods.GetAncestor(hwnd, NativeConstants.GA_ROOT) != hwnd)
+                return true;
+
+            NativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
+            if (pid == 0 || pid == _ownPid)
+                return true;
+
+            string title = ReadWindowTitle(hwnd);
+            if (string.IsNullOrWhiteSpace(title))
+                return true;
+
+            string procName = ConfigValidator.NormalizeProcessName(ReadProcessName(hwnd));
+            if (string.IsNullOrEmpty(procName) ||
+                string.Equals(procName, "TextInputHost", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(procName, "ApplicationFrameHost", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(title))
+            {
+                return true;
+            }
+
+            if (!seen.ContainsKey(procName))
+                seen[procName] = new RunningAppInfo(procName, title);
+
+            return true;
+        }, 0);
+
+        IEnumerable<RunningAppInfo> list = seen.Values;
+        if (!string.IsNullOrWhiteSpace(searchQuery))
+        {
+            string q = searchQuery.Trim();
+            list = list.Where(a =>
+                a.ProcessName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                a.DisplayTitle.Contains(q, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return list
+            .OrderBy(a => a.ProcessName, StringComparer.OrdinalIgnoreCase)
+            .Take(maxCount)
+            .ToList();
     }
 
     public static CustomZone CreateZoneFromWindow(

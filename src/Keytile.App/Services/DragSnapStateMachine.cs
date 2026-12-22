@@ -13,10 +13,20 @@ public sealed class SystemClock : IClock
     public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
 }
 
+public readonly record struct DragSnapOptions(
+    SnapActivationMode Mode,
+    bool SnapToNearestZone,
+    bool EnableAdjacentZoneMerge,
+    int ScreenMarginDip = 0)
+{
+    public static DragSnapOptions Default => new(SnapActivationMode.HoldShift, false, true, 0);
+}
+
 public interface IDragEnvironmentProbe
 {
     bool IsLeftMouseButtonDown();
     bool IsShiftKeyDown();
+    bool IsControlKeyDown() => false;
     bool IsEscapeKeyDown();
     bool TryGetCursorPos(out int x, out int y);
     bool TryGetWindowRect(nint hwnd, out PixelRect rect);
@@ -38,24 +48,28 @@ public sealed record DragOverlayState(
     bool IsVisible,
     MonitorSnapshot? Monitor,
     IReadOnlyList<(CustomZone Zone, PixelRect Rect)> Zones,
-    CustomZone? HighlightedZone)
+    CustomZone? HighlightedZone,
+    PixelRect? MergedRect = null,
+    string? MergedLabel = null)
 {
-    public static DragOverlayState Hidden { get; } = new(false, null, [], null);
+    public static DragOverlayState Hidden { get; } = new(false, null, [], null, null, null);
 }
 
 public sealed record DragSnapCommit(
     nint Hwnd,
     CustomZone Zone,
     MonitorSnapshot TargetMonitor,
-    PixelRect TargetVisibleRect);
+    PixelRect TargetVisibleRect,
+    string? DisplayLabel = null);
 
 /// <summary>
-/// Pure, unit-testable state machine for Shift+Drag snap (v1.0 Beta).
+/// Pure, unit-testable state machine for Shift+Drag snap:
 /// - Rejects keyboard-initiated move/size (VK_LBUTTON not down)
 /// - Rejects border-initiated resize via WM_NCHITTEST (HTLEFT..HTBOTTOMRIGHT)
-/// - Uses Anchoring-Edge consecutive ticks (>= 2) with DPI-transition exemption (no arbitrary 250ms cap)
+/// - Uses Anchoring-Edge consecutive ticks (>= 2) with DPI-transition exemption
 /// - Cancels on Escape or endRect == initialRect (±1px)
-/// - Commits using latched Shift/HitZone within <= 50ms of last poll
+/// - Commits using latched state within <= 50ms of last poll
+/// - v1.2 UX: HoldShift vs ToggleShiftTap, SnapToNearestZone fallback, Shift+Ctrl adjacent zone merge
 /// </summary>
 public sealed class DragSnapStateMachine
 {
@@ -68,6 +82,7 @@ public sealed class DragSnapStateMachine
 
     private readonly IClock _clock;
     private readonly IDragEnvironmentProbe _probe;
+    private readonly Func<DragSnapOptions> _optionsProvider;
 
     private nint _trackedHwnd;
     private PixelRect _initialRect;
@@ -76,21 +91,33 @@ public sealed class DragSnapStateMachine
     private int _anchoredResizeTicks;
     private bool _escapeCancelled;
 
+    // Toggle-tap & Ctrl-merge state (v1.2)
+    private bool _prevShiftDown;
+    private bool _toggledActive;
+    private CustomZone? _mergeAnchorZone;
+    private PixelRect _mergeAnchorRect;
+    private nint _mergeAnchorMonitorHandle;
+
     private DateTimeOffset _lastPollUtc;
     private bool _hasPolled;
-    private bool _latchedShiftDown;
+    private bool _latchedActive;
     private CustomZone? _latchedHitZone;
     private PixelRect _latchedHitRect;
+    private string? _latchedDisplayLabel;
     private MonitorSnapshot? _latchedMonitor;
 
     public DragSnapPhase Phase { get; private set; } = DragSnapPhase.Idle;
     public nint TrackedHwnd => _trackedHwnd;
     public DragOverlayState CurrentOverlay { get; private set; } = DragOverlayState.Hidden;
 
-    public DragSnapStateMachine(IClock clock, IDragEnvironmentProbe probe)
+    public DragSnapStateMachine(
+        IClock clock,
+        IDragEnvironmentProbe probe,
+        Func<DragSnapOptions>? optionsProvider = null)
     {
         _clock = clock;
         _probe = probe;
+        _optionsProvider = optionsProvider ?? (() => DragSnapOptions.Default);
     }
 
     public bool OnMoveSizeStart(nint hwnd)
@@ -100,14 +127,12 @@ public sealed class DragSnapStateMachine
         if (hwnd == 0)
             return false;
 
-        // 1. Must be mouse-driven (rejects Alt+Space -> Move/Size keyboard sessions)
         if (!_probe.IsLeftMouseButtonDown())
             return false;
 
         if (!_probe.TryGetWindowRect(hwnd, out var startRect) || startRect.IsEmpty)
             return false;
 
-        // 2. Reject border/corner resize right at drag start when NCHITTEST reports a sizing border
         if (_probe.TryGetCursorPos(out int cx, out int cy))
         {
             int? hit = _probe.QueryNcHitTest(hwnd, cx, cy);
@@ -123,6 +148,8 @@ public sealed class DragSnapStateMachine
         _anchoredResizeTicks = 0;
         _escapeCancelled = false;
         _hasPolled = false;
+        _prevShiftDown = _probe.IsShiftKeyDown();
+        _toggledActive = _prevShiftDown && _optionsProvider().Mode == SnapActivationMode.ToggleShiftTap;
         Phase = DragSnapPhase.Tracking;
         CurrentOverlay = DragOverlayState.Hidden;
         return true;
@@ -133,7 +160,6 @@ public sealed class DragSnapStateMachine
         if (Phase is DragSnapPhase.Idle or DragSnapPhase.Cancelled || _trackedHwnd == 0)
             return DragOverlayState.Hidden;
 
-        // 1. Escape cancellation
         if (_probe.IsEscapeKeyDown())
         {
             _escapeCancelled = true;
@@ -150,10 +176,9 @@ public sealed class DragSnapStateMachine
         var winMonitor = _probe.GetMonitorFromWindow(_trackedHwnd);
         uint curDpi = winMonitor?.DpiX ?? _prevMonitorDpi;
 
-        // 2. Anchoring-Edge resize detection (with DPI transition exemption & no 250ms cutoff)
+        // Anchoring-Edge resize detection (with DPI transition exemption)
         if (curDpi != _prevMonitorDpi)
         {
-            // Monitor DPI transition causes automatic window scaling — exempt this tick.
             _anchoredResizeTicks = 0;
             _prevMonitorDpi = curDpi;
             _prevRect = curRect;
@@ -189,31 +214,42 @@ public sealed class DragSnapStateMachine
                 }
                 else
                 {
-                    // Both edges of both changed axes moved (e.g. centered Aero Snap/maximize restore)
                     _anchoredResizeTicks = 0;
                 }
             }
             else if (movedInParallel)
             {
-                // Confirmed pure parallel translation — resets any single-tick restore jump
                 _anchoredResizeTicks = 0;
             }
 
             _prevRect = curRect;
         }
 
-        // 3. Evaluate Shift + cursor hit-test and latch state
+        var options = _optionsProvider();
         var now = _clock.UtcNow;
         bool shiftDown = _probe.IsShiftKeyDown();
+
+        bool snapActive;
+        if (options.Mode == SnapActivationMode.ToggleShiftTap)
+        {
+            if (shiftDown && !_prevShiftDown)
+                _toggledActive = !_toggledActive;
+            _prevShiftDown = shiftDown;
+            snapActive = _toggledActive;
+        }
+        else
+        {
+            _prevShiftDown = shiftDown;
+            snapActive = shiftDown;
+        }
+
         _lastPollUtc = now;
         _hasPolled = true;
-        _latchedShiftDown = shiftDown;
+        _latchedActive = snapActive;
 
-        if (!shiftDown)
+        if (!snapActive)
         {
-            _latchedHitZone = null;
-            _latchedHitRect = PixelRect.Empty;
-            _latchedMonitor = null;
+            ClearLatchAndMerge();
             Phase = DragSnapPhase.Tracking;
             CurrentOverlay = DragOverlayState.Hidden;
             return CurrentOverlay;
@@ -221,8 +257,7 @@ public sealed class DragSnapStateMachine
 
         if (!_probe.TryGetCursorPos(out int cursorX, out int cursorY))
         {
-            _latchedHitZone = null;
-            _latchedMonitor = null;
+            ClearLatchAndMerge();
             Phase = DragSnapPhase.Tracking;
             CurrentOverlay = DragOverlayState.Hidden;
             return CurrentOverlay;
@@ -231,8 +266,7 @@ public sealed class DragSnapStateMachine
         var cursorMonitor = _probe.GetMonitorFromPoint(cursorX, cursorY) ?? winMonitor;
         if (cursorMonitor is null)
         {
-            _latchedHitZone = null;
-            _latchedMonitor = null;
+            ClearLatchAndMerge();
             Phase = DragSnapPhase.Tracking;
             CurrentOverlay = DragOverlayState.Hidden;
             return CurrentOverlay;
@@ -243,13 +277,13 @@ public sealed class DragSnapStateMachine
         foreach (var zone in activeZones)
         {
             if (!zone.EnableDragSnap) continue;
-            var computed = LayoutMath.ComputeCustomZoneRect(cursorMonitor, zone);
+            var computed = LayoutMath.ComputeCustomZoneRect(cursorMonitor, zone, options.ScreenMarginDip);
             projected.Add((zone, computed.Rect));
         }
 
         if (projected.Count == 0)
         {
-            _latchedHitZone = null;
+            ClearLatchAndMerge();
             _latchedMonitor = cursorMonitor;
             Phase = DragSnapPhase.Tracking;
             CurrentOverlay = DragOverlayState.Hidden;
@@ -257,14 +291,50 @@ public sealed class DragSnapStateMachine
         }
 
         var hitZone = LayoutMath.ResolveHitZone(projected, cursorX, cursorY);
-        _latchedMonitor = cursorMonitor;
-        _latchedHitZone = hitZone;
-        _latchedHitRect = hitZone is null
+        if (hitZone is null && options.SnapToNearestZone)
+        {
+            hitZone = LayoutMath.ResolveNearestZone(projected, cursorX, cursorY);
+        }
+
+        PixelRect targetRect = hitZone is null
             ? PixelRect.Empty
             : projected.First(p => p.Zone.Id == hitZone.Id).Rect;
 
+        PixelRect? mergedRect = null;
+        string? mergedLabel = null;
+
+        // v1.2 Shift+Ctrl adjacent zone merge
+        bool ctrlDown = options.EnableAdjacentZoneMerge && _probe.IsControlKeyDown();
+        if (ctrlDown && hitZone is not null)
+        {
+            if (_mergeAnchorZone is null || _mergeAnchorMonitorHandle != cursorMonitor.Handle)
+            {
+                _mergeAnchorZone = hitZone;
+                _mergeAnchorRect = targetRect;
+                _mergeAnchorMonitorHandle = cursorMonitor.Handle;
+            }
+            else if (!string.Equals(_mergeAnchorZone.Id, hitZone.Id, StringComparison.Ordinal))
+            {
+                var union = PixelRect.Union(_mergeAnchorRect, targetRect);
+                mergedRect = union;
+                mergedLabel = $"#{_mergeAnchorZone.Order + 1} + #{hitZone.Order + 1} 병합";
+                targetRect = union;
+            }
+        }
+        else
+        {
+            _mergeAnchorZone = null;
+            _mergeAnchorRect = PixelRect.Empty;
+            _mergeAnchorMonitorHandle = 0;
+        }
+
+        _latchedMonitor = cursorMonitor;
+        _latchedHitZone = hitZone;
+        _latchedHitRect = targetRect;
+        _latchedDisplayLabel = mergedLabel ?? hitZone?.Name;
+
         Phase = DragSnapPhase.OverlayActive;
-        CurrentOverlay = new DragOverlayState(true, cursorMonitor, projected, hitZone);
+        CurrentOverlay = new DragOverlayState(true, cursorMonitor, projected, hitZone, mergedRect, mergedLabel);
         return CurrentOverlay;
     }
 
@@ -278,21 +348,20 @@ public sealed class DragSnapStateMachine
             if (_escapeCancelled || _probe.IsEscapeKeyDown())
                 return null;
 
-            // Check if window snapped back to its initial position (e.g., Esc cancel happened between polls)
             if (_probe.TryGetWindowRect(hwnd, out var endRect) &&
                 endRect.EqualsWithinTolerance(_initialRect, 1))
             {
                 return null;
             }
 
-            if (!_hasPolled || !_latchedShiftDown || _latchedHitZone is null || _latchedMonitor is null)
+            if (!_hasPolled || !_latchedActive || _latchedHitZone is null || _latchedMonitor is null || _latchedHitRect.IsEmpty)
                 return null;
 
             var ageMs = (_clock.UtcNow - _lastPollUtc).TotalMilliseconds;
             if (ageMs < 0 || ageMs > ShiftLatchMaxAgeMs)
                 return null;
 
-            return new DragSnapCommit(hwnd, _latchedHitZone, _latchedMonitor, _latchedHitRect);
+            return new DragSnapCommit(hwnd, _latchedHitZone, _latchedMonitor, _latchedHitRect, _latchedDisplayLabel);
         }
         finally
         {
@@ -302,13 +371,23 @@ public sealed class DragSnapStateMachine
 
     public void ForceCancel() => ResetInternal();
 
+    private void ClearLatchAndMerge()
+    {
+        _latchedHitZone = null;
+        _latchedHitRect = PixelRect.Empty;
+        _latchedDisplayLabel = null;
+        _latchedMonitor = null;
+        _mergeAnchorZone = null;
+        _mergeAnchorRect = PixelRect.Empty;
+        _mergeAnchorMonitorHandle = 0;
+    }
+
     private void CancelActiveDrag()
     {
         Phase = DragSnapPhase.Cancelled;
-        _latchedShiftDown = false;
-        _latchedHitZone = null;
-        _latchedHitRect = PixelRect.Empty;
-        _latchedMonitor = null;
+        _latchedActive = false;
+        _toggledActive = false;
+        ClearLatchAndMerge();
         CurrentOverlay = DragOverlayState.Hidden;
     }
 
@@ -321,10 +400,10 @@ public sealed class DragSnapStateMachine
         _anchoredResizeTicks = 0;
         _escapeCancelled = false;
         _hasPolled = false;
-        _latchedShiftDown = false;
-        _latchedHitZone = null;
-        _latchedHitRect = PixelRect.Empty;
-        _latchedMonitor = null;
+        _latchedActive = false;
+        _prevShiftDown = false;
+        _toggledActive = false;
+        ClearLatchAndMerge();
         Phase = DragSnapPhase.Idle;
         CurrentOverlay = DragOverlayState.Hidden;
     }

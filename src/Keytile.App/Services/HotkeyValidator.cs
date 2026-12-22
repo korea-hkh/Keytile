@@ -183,15 +183,17 @@ public static class HotkeyValidator
         AppConfig config,
         SplitPresetId? excludeSplit = null,
         string? excludeZoneId = null,
-        bool winKeyPressed = false)
+        bool winKeyPressed = false,
+        UtilityActionId? excludeUtility = null)
     {
         var baseResult = Validate(candidate, winKeyPressed);
         if (!baseResult.IsValid)
             return baseResult;
 
         string sig = candidate.GetCanonicalSignature();
+        var activeProfile = config.GetActiveProfile();
 
-        foreach (var (presetId, binding) in config.SplitHotkeys)
+        foreach (var (presetId, binding) in activeProfile.SplitHotkeys)
         {
             if (excludeSplit.HasValue && presetId == excludeSplit.Value)
                 continue;
@@ -200,6 +202,22 @@ public static class HotkeyValidator
                 string label = SplitPresets.ById.TryGetValue(presetId, out var def)
                     ? $"기본 분할 ({def.DisplayName})"
                     : presetId.ToString();
+                return HotkeyValidationResult.Invalid(
+                    HotkeyValidationError.DuplicateBinding,
+                    $"'{label}'에서 이미 사용 중인 단축키입니다.",
+                    label);
+            }
+        }
+
+        foreach (var (utilId, binding) in activeProfile.UtilityHotkeys)
+        {
+            if (excludeUtility.HasValue && utilId == excludeUtility.Value)
+                continue;
+            if (binding is not null && binding.GetCanonicalSignature() == sig)
+            {
+                string label = UtilityActions.ById.TryGetValue(utilId, out var def)
+                    ? $"유틸리티 ({def.DisplayName})"
+                    : utilId.ToString();
                 return HotkeyValidationResult.Invalid(
                     HotkeyValidationError.DuplicateBinding,
                     $"'{label}'에서 이미 사용 중인 단축키입니다.",

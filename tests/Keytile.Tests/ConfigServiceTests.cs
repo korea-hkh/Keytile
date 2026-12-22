@@ -160,7 +160,7 @@ public sealed class ConfigServiceTests : IDisposable
         var loaded = svc.Load();
 
         Assert.Equal(ConfigLoadStatus.LoadedExisting, loaded.Status);
-        Assert.Equal(1, loaded.Config.SchemaVersion);
+        Assert.Equal(AppConfig.CurrentSchemaVersion, loaded.Config.SchemaVersion);
         Assert.True(loaded.Config.General.HasDismissedQuickStart);
     }
 

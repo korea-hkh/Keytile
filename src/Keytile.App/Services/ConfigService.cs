@@ -81,7 +81,10 @@ public sealed class ConfigService : IDisposable
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "Keytile");
         _clock = clock ?? SystemClock.Instance;
-        _migrationRunner = new ConfigMigrationRunner(migrations);
+        var effectiveMigrations = new List<IConfigMigration> { new ConfigMigrationV1ToV2() };
+        if (migrations is not null)
+            effectiveMigrations.AddRange(migrations);
+        _migrationRunner = new ConfigMigrationRunner(effectiveMigrations);
         _diagnostics = diagnostics;
         _debounceInterval = debounceInterval ?? DefaultDebounceInterval;
     }
@@ -160,6 +163,33 @@ public sealed class ConfigService : IDisposable
             _pendingConfig = null;
         }
         SaveAtomicInternal(Current, forceSnapshot);
+    }
+
+    /// <summary>
+    /// Exports the current configuration cleanly to a user-selected JSON path.
+    /// </summary>
+    public void ExportToFile(string destinationPath)
+    {
+        FlushSync();
+        string json = SerializeConfig(Current);
+        File.WriteAllText(destinationPath, json, Encoding.UTF8);
+    }
+
+    /// <summary>
+    /// Imports, migrates, and semantically validates an external JSON configuration file
+    /// without altering the user's current OS StartupMode.
+    /// </summary>
+    public (bool Success, AppConfig? ImportedConfig, IReadOnlyList<string> Warnings, string? ErrorMessage) TryImportFromFile(string sourcePath)
+    {
+        if (!File.Exists(sourcePath))
+            return (false, null, [], "선택한 설정 파일을 찾을 수 없습니다.");
+
+        if (!TryReadAndValidateFile(sourcePath, out var loaded, out var warnings, out _))
+            return (false, null, [], "올바른 Keytile 설정 파일(JSON)이 아닙니다.");
+
+        // Preserve machine-specific startup registration mode
+        loaded!.General.StartupMode = Current.General.StartupMode;
+        return (true, loaded, warnings, null);
     }
 
     /// <summary>

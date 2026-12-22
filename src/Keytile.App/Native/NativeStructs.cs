@@ -133,6 +133,18 @@ internal struct PROCESS_MEMORY_COUNTERS_EX
     public nuint PrivateUsage;
 }
 
+[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+internal struct SHFILEINFOW
+{
+    public nint hIcon;
+    public int iIcon;
+    public uint dwAttributes;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+    public string szDisplayName;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)]
+    public string szTypeName;
+}
+
 internal enum MONITOR_DPI_TYPE
 {
     MDT_EFFECTIVE_DPI = 0,
@@ -192,6 +204,7 @@ internal static class NativeConstants
     public const uint SW_SHOWMINIMIZED = 2;
     public const uint SW_SHOWMAXIMIZED = 3;
     public const uint SW_SHOWNOACTIVATE = 4;
+    public const uint SW_RESTORE = 9;
 
     // SetWindowPos
     public const uint SWP_NOSIZE = 0x0001;
@@ -242,9 +255,17 @@ internal static class NativeConstants
     public const uint LR_DEFAULTCOLOR = 0x0000;
     public const uint LR_SHARED = 0x8000;
 
+    // SHGetFileInfo
+    public const uint SHGFI_ICON = 0x000000100;
+    public const uint SHGFI_LARGEICON = 0x000000000;
+    public const uint SHGFI_SMALLICON = 0x000000001;
+    public const uint SHGFI_USEFILEATTRIBUTES = 0x000000010;
+    public const uint FILE_ATTRIBUTE_NORMAL = 0x00000080;
+
     // Virtual Keys
     public const int VK_LBUTTON = 0x01;
     public const int VK_SHIFT = 0x10;
+    public const int VK_CONTROL = 0x11;
     public const int VK_ESCAPE = 0x1B;
 
     // Sync / Kernel32

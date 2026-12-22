@@ -37,21 +37,79 @@ public static class LayoutMath
     public static int RoundAway(double value) =>
         (int)Math.Round(value, MidpointRounding.AwayFromZero);
 
-    public static PixelRect ComputeSplitRect(PixelRect workArea, SplitPresetDefinition preset)
+    public static PixelRect ApplyScreenMargin(
+        PixelRect workArea,
+        double scaleX,
+        double scaleY,
+        int screenMarginDip)
+    {
+        if (workArea.IsEmpty || screenMarginDip <= 0)
+            return workArea;
+
+        int mx = RoundAway(screenMarginDip * (scaleX > 0 ? scaleX : 1.0));
+        int my = RoundAway(screenMarginDip * (scaleY > 0 ? scaleY : 1.0));
+
+        // Guard against shrinking below usable size on tiny displays
+        mx = Math.Min(mx, Math.Max(0, (workArea.Width - 200) / 2));
+        my = Math.Min(my, Math.Max(0, (workArea.Height - 200) / 2));
+
+        return new PixelRect(
+            workArea.Left + mx,
+            workArea.Top + my,
+            workArea.Right - mx,
+            workArea.Bottom - my);
+    }
+
+    public static PixelRect ComputeSplitRect(PixelRect workArea, SplitPresetDefinition preset) =>
+        ComputeSplitRect(workArea, preset, 1.0, 1.0, 0, 0);
+
+    public static PixelRect ComputeSplitRect(
+        PixelRect workArea,
+        SplitPresetDefinition preset,
+        double scaleX,
+        double scaleY,
+        int screenMarginDip,
+        int windowGapDip)
     {
         if (workArea.IsEmpty)
             return PixelRect.Empty;
 
-        int left = workArea.Left + RoundAway(workArea.Width * (double)preset.ColStart / preset.ColCount);
-        int right = workArea.Left + RoundAway(workArea.Width * (double)preset.ColEnd / preset.ColCount);
-        int top = workArea.Top + RoundAway(workArea.Height * (double)preset.RowStart / preset.RowCount);
-        int bottom = workArea.Top + RoundAway(workArea.Height * (double)preset.RowEnd / preset.RowCount);
+        var padded = ApplyScreenMargin(workArea, scaleX, scaleY, screenMarginDip);
+        int left = padded.Left + RoundAway(padded.Width * (double)preset.ColStart / preset.ColCount);
+        int right = padded.Left + RoundAway(padded.Width * (double)preset.ColEnd / preset.ColCount);
+        int top = padded.Top + RoundAway(padded.Height * (double)preset.RowStart / preset.RowCount);
+        int bottom = padded.Top + RoundAway(padded.Height * (double)preset.RowEnd / preset.RowCount);
 
+        if (windowGapDip > 0)
+        {
+            int gapX = RoundAway(windowGapDip * (scaleX > 0 ? scaleX : 1.0));
+            int gapY = RoundAway(windowGapDip * (scaleY > 0 ? scaleY : 1.0));
+
+            int leftHalfX = gapX / 2;
+            int rightHalfX = gapX - leftHalfX;
+            int topHalfY = gapY / 2;
+            int bottomHalfY = gapY - topHalfY;
+
+            // Inset ONLY interior shared split boundaries so adjacent windows have exact gapX / gapY between them
+            if (preset.ColStart > 0) left += rightHalfX;
+            if (preset.ColEnd < preset.ColCount) right -= leftHalfX;
+            if (preset.RowStart > 0) top += bottomHalfY;
+            if (preset.RowEnd < preset.RowCount) bottom -= topHalfY;
+        }
+
+        if (right <= left) right = left + 1;
+        if (bottom <= top) bottom = top + 1;
         return new PixelRect(left, top, right, bottom);
     }
 
-    public static PixelRect ComputeSplitRect(PixelRect workArea, SplitPresetId presetId) =>
-        ComputeSplitRect(workArea, SplitPresets.ById[presetId]);
+    public static PixelRect ComputeSplitRect(
+        PixelRect workArea,
+        SplitPresetId presetId,
+        double scaleX = 1.0,
+        double scaleY = 1.0,
+        int screenMarginDip = 0,
+        int windowGapDip = 0) =>
+        ComputeSplitRect(workArea, SplitPresets.ById[presetId], scaleX, scaleY, screenMarginDip, windowGapDip);
 
     public static ComputedZoneRect ComputeCustomZoneRect(
         PixelRect workArea,
@@ -144,8 +202,93 @@ public static class LayoutMath
         }
     }
 
-    public static ComputedZoneRect ComputeCustomZoneRect(MonitorSnapshot monitor, CustomZone zone) =>
-        ComputeCustomZoneRect(monitor.WorkArea, monitor.ScaleX, monitor.ScaleY, zone);
+    public static ComputedZoneRect ComputeCustomZoneRect(MonitorSnapshot monitor, CustomZone zone, int screenMarginDip = 0)
+    {
+        var effectiveWork = ApplyScreenMargin(monitor.WorkArea, monitor.ScaleX, monitor.ScaleY, screenMarginDip);
+        return ComputeCustomZoneRect(effectiveWork, monitor.ScaleX, monitor.ScaleY, zone);
+    }
+
+    /// <summary>
+    /// Finds the nearest active snap zone to cursor (cursorX, cursorY) when cursor is over empty space.
+    /// Tie-breaks by Order ascending, center distance, and Id ordinal.
+    /// </summary>
+    public static CustomZone? ResolveNearestZone(
+        IReadOnlyList<(CustomZone Zone, PixelRect Rect)> activeZones,
+        int cursorX,
+        int cursorY)
+    {
+        CustomZone? bestZone = null;
+        double bestEdgeDistSq = double.MaxValue;
+        double bestCenterDistSq = double.MaxValue;
+
+        foreach (var (zone, rect) in activeZones)
+        {
+            if (!zone.EnableDragSnap || rect.IsEmpty) continue;
+
+            double edgeDistSq = rect.DistanceSquaredToPoint(cursorX, cursorY);
+            double centerDistSq = DistanceSquaredToCenter(rect, cursorX, cursorY);
+
+            if (bestZone is null || edgeDistSq < bestEdgeDistSq - 0.001)
+            {
+                bestZone = zone;
+                bestEdgeDistSq = edgeDistSq;
+                bestCenterDistSq = centerDistSq;
+            }
+            else if (Math.Abs(edgeDistSq - bestEdgeDistSq) <= 0.001)
+            {
+                int ordCmp = zone.Order.CompareTo(bestZone.Order);
+                if (ordCmp < 0 ||
+                    (ordCmp == 0 && centerDistSq < bestCenterDistSq) ||
+                    (ordCmp == 0 && Math.Abs(centerDistSq - bestCenterDistSq) <= 0.001 &&
+                     string.CompareOrdinal(zone.Id, bestZone.Id) < 0))
+                {
+                    bestZone = zone;
+                    bestEdgeDistSq = edgeDistSq;
+                    bestCenterDistSq = centerDistSq;
+                }
+            }
+        }
+
+        return bestZone;
+    }
+
+    /// <summary>
+    /// Centers a window's current size inside <paramref name="workArea"/>, clamping if larger than the work area.
+    /// </summary>
+    public static PixelRect ComputeCenteredRect(PixelRect workArea, PixelRect currentVisible)
+    {
+        if (workArea.IsEmpty) return currentVisible;
+        int w = Math.Clamp(currentVisible.Width > 0 ? currentVisible.Width : RoundAway(workArea.Width * 0.6), 120, workArea.Width);
+        int h = Math.Clamp(currentVisible.Height > 0 ? currentVisible.Height : RoundAway(workArea.Height * 0.7), 120, workArea.Height);
+        int left = workArea.Left + RoundAway((workArea.Width - w) / 2.0);
+        int top = workArea.Top + RoundAway((workArea.Height - h) / 2.0);
+        return new PixelRect(left, top, left + w, top + h);
+    }
+
+    /// <summary>
+    /// Proportionally maps a window's bounds from <paramref name="sourceWorkArea"/> onto <paramref name="targetWorkArea"/>
+    /// so cross-monitor transfers keep relative layout & never overflow smaller displays.
+    /// </summary>
+    public static PixelRect ComputeCrossMonitorTransferRect(
+        PixelRect currentVisible,
+        PixelRect sourceWorkArea,
+        PixelRect targetWorkArea)
+    {
+        if (sourceWorkArea.IsEmpty || targetWorkArea.IsEmpty)
+            return targetWorkArea;
+
+        double relX = Math.Clamp((currentVisible.Left - sourceWorkArea.Left) / (double)sourceWorkArea.Width, 0.0, 0.95);
+        double relY = Math.Clamp((currentVisible.Top - sourceWorkArea.Top) / (double)sourceWorkArea.Height, 0.0, 0.95);
+        double relW = Math.Clamp(currentVisible.Width / (double)sourceWorkArea.Width, 0.1, 1.0);
+        double relH = Math.Clamp(currentVisible.Height / (double)sourceWorkArea.Height, 0.1, 1.0);
+
+        int w = Math.Clamp(RoundAway(targetWorkArea.Width * relW), Math.Min(120, targetWorkArea.Width), targetWorkArea.Width);
+        int h = Math.Clamp(RoundAway(targetWorkArea.Height * relH), Math.Min(120, targetWorkArea.Height), targetWorkArea.Height);
+        int left = Math.Clamp(targetWorkArea.Left + RoundAway(targetWorkArea.Width * relX), targetWorkArea.Left, targetWorkArea.Right - w);
+        int top = Math.Clamp(targetWorkArea.Top + RoundAway(targetWorkArea.Height * relY), targetWorkArea.Top, targetWorkArea.Bottom - h);
+
+        return new PixelRect(left, top, left + w, top + h);
+    }
 
     /// <summary>
     /// Resolves which active designated area wins at cursor (cursorX, cursorY):

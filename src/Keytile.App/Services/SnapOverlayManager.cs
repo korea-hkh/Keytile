@@ -74,7 +74,7 @@ public sealed class SnapOverlayManager : ISnapOverlayController, IDisposable
         }
 
         _activeMonitorHandle = targetHandle;
-        targetWin.ShowZones(state.Monitor, state.Zones, state.HighlightedZone?.Id);
+        targetWin.ShowZones(state.Monitor, state.Zones, state.HighlightedZone?.Id, SnapOverlayRenderMode.ZonesOverlay, state.MergedRect, state.MergedLabel);
     }
 
     /// <summary>

@@ -21,6 +21,7 @@ public sealed class MessageWindow : IDisposable
     public event Action<int>? TrayMessageReceived;
     public event Action? TaskbarCreated;
     public event Action? DisplayOrWorkAreaChanged;
+    public event Action? SystemThemeChanged;
     public event Action? SessionEnding;
 
     public MessageWindow()
@@ -79,6 +80,12 @@ public sealed class MessageWindow : IDisposable
             (msg == NativeConstants.WM_SETTINGCHANGE && wParam.ToInt32() == NativeConstants.SPI_SETWORKAREA))
         {
             DisplayOrWorkAreaChanged?.Invoke();
+        }
+        else if (msg == NativeConstants.WM_SETTINGCHANGE && lParam != 0)
+        {
+            string? area = Marshal.PtrToStringUni(lParam);
+            if (string.Equals(area, "ImmersiveColorSet", StringComparison.OrdinalIgnoreCase))
+                SystemThemeChanged?.Invoke();
         }
         else if (msg == NativeConstants.WM_QUERYENDSESSION || msg == NativeConstants.WM_ENDSESSION)
         {

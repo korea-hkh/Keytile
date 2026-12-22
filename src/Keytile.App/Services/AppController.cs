@@ -7,7 +7,7 @@ namespace Keytile.App.Services;
 
 /// <summary>
 /// Central application orchestrator uniting services, tray, hotkeys, drag-snap,
-/// PowerToys checks, and lazy MainWindow lifecycle.
+/// multi-profile switching, Undo/Cycle/Monitor transfer, theme engine, OSD toast, and lazy MainWindow lifecycle.
 /// </summary>
 public sealed class AppController : IDisposable
 {
@@ -16,7 +16,9 @@ public sealed class AppController : IDisposable
     public MonitorService MonitorService { get; }
     public WindowFilterService WindowFilter { get; }
     public WindowCaptureService WindowCapture { get; }
+    public InstalledAppSearchService InstalledAppSearch { get; }
     public Win32WindowOperations WindowOps { get; }
+    public WindowHistoryService WindowHistory { get; }
     public WindowManagerService WindowManager { get; }
     public PlacementDispatcher PlacementDispatcher { get; }
     public MessageWindow MessageWindow { get; }
@@ -35,7 +37,9 @@ public sealed class AppController : IDisposable
 
     private readonly Dispatcher _uiDispatcher;
     private MainWindow? _mainWindow;
+    private nint _mainWindowHwnd;
     private TrayPopupWindow? _trayPopup;
+    private OsdToastWindow? _osdToast;
     private bool _disposed;
 
     public event Action? StateChanged;
@@ -56,11 +60,15 @@ public sealed class AppController : IDisposable
 
         ConfigService = new ConfigService(configDirectory: configDirectory, diagnostics: Diagnostics);
         MonitorService = new MonitorService();
-        WindowFilter = new WindowFilterService();
+        WindowFilter = new WindowFilterService(
+            excludedProcessesProvider: () => ConfigService.Current.General.ExcludedProcessNames,
+            allowedOwnWindowProvider: () => _mainWindowHwnd);
         WindowCapture = new WindowCaptureService(MonitorService, WindowFilter);
+        InstalledAppSearch = new InstalledAppSearchService(WindowCapture);
         WindowOps = new Win32WindowOperations(MonitorService, WindowFilter);
-        WindowManager = new WindowManagerService(WindowOps, Diagnostics);
-        PlacementDispatcher = new PlacementDispatcher(WindowOps, WindowManager, Diagnostics);
+        WindowHistory = new WindowHistoryService();
+        WindowManager = new WindowManagerService(WindowOps, Diagnostics, WindowHistory);
+        PlacementDispatcher = new PlacementDispatcher(WindowOps, WindowManager, Diagnostics, history: WindowHistory);
         MessageWindow = new MessageWindow();
         HotkeyService = new HotkeyService(MessageWindow, Diagnostics);
         TrayIcon = new TrayIconService(MessageWindow, Diagnostics);
@@ -71,6 +79,11 @@ public sealed class AppController : IDisposable
             PlacementDispatcher,
             OverlayManager,
             () => ConfigService.Current.CustomZones,
+            () =>
+            {
+                var g = ConfigService.Current.General;
+                return new DragSnapOptions(g.SnapMode, g.SnapToNearestZone, g.EnableAdjacentZoneMerge, g.ScreenMarginPx);
+            },
             Diagnostics);
         StartupService = new StartupService(Diagnostics);
         PowerToysDetector = new PowerToysDetector();
@@ -80,7 +93,7 @@ public sealed class AppController : IDisposable
 
     public void Start(bool startMinimized)
     {
-        // 1. Cold-start config load (with corruption quarantine & recovery dialog if needed)
+        // 1. Cold-start config load (with automatic v1->v2 migration & corruption quarantine)
         var loadResult = ConfigService.Load();
         if (loadResult.Status is ConfigLoadStatus.CorruptedWithBackupAvailable or ConfigLoadStatus.CorruptedNoBackup)
         {
@@ -96,6 +109,9 @@ public sealed class AppController : IDisposable
             }
         }
 
+        // Apply saved theme immediately before creating UI
+        ThemeManager.Apply(ConfigService.Current.General.Theme);
+
         // Sync StartupMode config with actual OS registration state
         var actualStartup = StartupService.DetectCurrentStartupMode();
         if (ConfigService.Current.General.StartupMode != actualStartup)
@@ -108,10 +124,10 @@ public sealed class AppController : IDisposable
         HotkeyService.Reconcile(ConfigService.Current);
         TrayIcon.Initialize(IsElevated ? "Keytile (관리자 모드)" : "Keytile");
 
-        // 3. Activate Shift+Drag snap (v1.0 Beta) if enabled
+        // 3. Activate Shift+Drag snap if enabled
         DragSnap.SetEnabled(ConfigService.Current.General.EnableShiftDragSnapBeta);
 
-        // 4. Pre-warm 1x1 monitor overlays at ApplicationIdle so first Shift+Drag displays <= 50ms
+        // 4. Pre-warm 1x1 monitor overlays at ApplicationIdle
         _uiDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
         {
             if (!_disposed && ConfigService.Current.General.EnableShiftDragSnapBeta)
@@ -120,7 +136,7 @@ public sealed class AppController : IDisposable
                 TrimIdleMemory();
         });
 
-        // 5. Initial UI display rule: show MainWindow immediately unless started via --minimized auto-start
+        // 5. Show MainWindow immediately unless started via --minimized
         if (!startMinimized)
         {
             ShowSettingsWindow();
@@ -132,7 +148,7 @@ public sealed class AppController : IDisposable
             RunPowerToysCheckAsync(triggeredByUserToggle: false);
         }
 
-        Diagnostics.Info("App", $"Keytile started (elevated={IsElevated}, minimized={startMinimized}, taskbarFilter={MessageWindow.TaskbarCreatedFilterAllowed}).");
+        Diagnostics.Info("App", $"Keytile v1.2 started (elevated={IsElevated}, minimized={startMinimized}, taskbarFilter={MessageWindow.TaskbarCreatedFilterAllowed}).");
     }
 
     public void ShowSettingsWindow(int? selectTabIndex = null)
@@ -142,8 +158,14 @@ public sealed class AppController : IDisposable
         if (_mainWindow is null)
         {
             _mainWindow = new MainWindow(this);
+            _mainWindow.SourceInitialized += (_, _) =>
+            {
+                if (_mainWindow is not null)
+                    _mainWindowHwnd = new System.Windows.Interop.WindowInteropHelper(_mainWindow).Handle;
+            };
             _mainWindow.Closed += OnMainWindowClosed;
             _mainWindow.Show();
+            _mainWindowHwnd = new System.Windows.Interop.WindowInteropHelper(_mainWindow).Handle;
         }
         else
         {
@@ -188,8 +210,97 @@ public sealed class AppController : IDisposable
         StateChanged?.Invoke();
     }
 
+    public void SetTheme(ThemePreference preference)
+    {
+        ConfigService.Current.General.Theme = preference;
+        ThemeManager.Apply(preference);
+        ConfigService.RequestSave();
+        StateChanged?.Invoke();
+    }
+
+    public void SwitchProfile(string profileId, bool showToast = false)
+    {
+        var profiles = ConfigService.Current.ShortcutProfiles;
+        var target = profiles.FirstOrDefault(p => string.Equals(p.Id, profileId, StringComparison.Ordinal));
+        if (target is null)
+            return;
+
+        ConfigService.Current.ActiveProfileId = target.Id;
+        ConfigService.Current.SyncActiveProfileToLegacySplitHotkeys();
+        NotifyConfigMutated(reconcileHotkeys: true);
+
+        if (showToast)
+            ShowOsd($"프로필: {target.Name}", MonitorService.GetPrimaryMonitor());
+    }
+
+    public ShortcutProfile AddProfile(string name, bool empty)
+    {
+        string id = $"profile-{Guid.NewGuid():N}"[..16];
+        var profile = empty
+            ? ShortcutProfile.CreateEmpty(id, name)
+            : ShortcutProfile.CreateDefault(id, name);
+        ConfigService.Current.ShortcutProfiles.Add(profile);
+        ConfigService.Current.ActiveProfileId = profile.Id;
+        ConfigService.Current.SyncActiveProfileToLegacySplitHotkeys();
+        NotifyConfigMutated(reconcileHotkeys: true);
+        return profile;
+    }
+
+    public bool RenameProfile(string profileId, string newName)
+    {
+        string trimmed = (newName ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(trimmed))
+            return false;
+        if (trimmed.Length > 32)
+            trimmed = trimmed[..32];
+
+        var profile = ConfigService.Current.ShortcutProfiles
+            .FirstOrDefault(p => string.Equals(p.Id, profileId, StringComparison.Ordinal));
+        if (profile is null)
+            return false;
+
+        profile.Name = trimmed;
+        NotifyConfigMutated(reconcileHotkeys: false);
+        return true;
+    }
+
+    public bool DeleteProfile(string profileId)
+    {
+        var profiles = ConfigService.Current.ShortcutProfiles;
+        if (profiles.Count <= 1)
+            return false;
+
+        int idx = profiles.FindIndex(p => string.Equals(p.Id, profileId, StringComparison.Ordinal));
+        if (idx < 0)
+            return false;
+
+        profiles.RemoveAt(idx);
+        var next = profiles[Math.Min(idx, profiles.Count - 1)];
+        ConfigService.Current.ActiveProfileId = next.Id;
+        ConfigService.Current.SyncActiveProfileToLegacySplitHotkeys();
+        NotifyConfigMutated(reconcileHotkeys: true);
+        return true;
+    }
+
+    public (bool Success, string Message) ImportConfigFromFile(string filePath)
+    {
+        var (ok, imported, warnings, err) = ConfigService.TryImportFromFile(filePath);
+        if (!ok || imported is null)
+            return (false, err ?? "설정을 가져올 수 없었습니다.");
+
+        ConfigService.ApplyAndSaveSync(imported, forceSnapshot: true);
+        ThemeManager.Apply(ConfigService.Current.General.Theme);
+        DragSnap.SetEnabled(ConfigService.Current.General.EnableShiftDragSnapBeta);
+        HotkeyService.Reconcile(ConfigService.Current);
+        StateChanged?.Invoke();
+
+        string suffix = warnings.Count > 0 ? $" (일부 항목 {warnings.Count}건 자동 정규화)" : string.Empty;
+        return (true, $"설정을 성공적으로 가져왔습니다.{suffix}");
+    }
+
     public void NotifyConfigMutated(bool reconcileHotkeys)
     {
+        ConfigService.Current.SyncActiveProfileToLegacySplitHotkeys();
         if (reconcileHotkeys)
             HotkeyService.Reconcile(ConfigService.Current);
 
@@ -215,13 +326,25 @@ public sealed class AppController : IDisposable
         string exePath = StartupService.GetCurrentExecutablePath();
         var result = SingleInstanceService.TryLaunchElevatedRestart(exePath);
 
-        // CRITICAL: Exit current process ONLY AFTER Process.Start(runas) succeeded!
         if (result.Launched)
         {
             ShutdownApplication();
         }
 
         return result;
+    }
+
+    public void ShowOsd(string message, MonitorSnapshot? monitor)
+    {
+        if (_disposed || !ConfigService.Current.General.EnableOsdToast || string.IsNullOrWhiteSpace(message))
+            return;
+
+        _uiDispatcher.BeginInvoke(() =>
+        {
+            if (_disposed) return;
+            _osdToast ??= new OsdToastWindow();
+            _osdToast.ShowToast(message, monitor ?? MonitorService.GetPrimaryMonitor());
+        });
     }
 
     public void ShutdownApplication()
@@ -244,6 +367,12 @@ public sealed class AppController : IDisposable
             _trayPopup = null;
         }
 
+        if (_osdToast is not null)
+        {
+            try { _osdToast.Close(); } catch { }
+            _osdToast = null;
+        }
+
         Dispose();
         Application.Current?.Shutdown(0);
     }
@@ -251,21 +380,74 @@ public sealed class AppController : IDisposable
     private void WireEvents()
     {
         HotkeyService.ActionTriggered += OnHotkeyTriggered;
+        DragSnap.SnapCommitted += commit =>
+        {
+            if (!string.IsNullOrWhiteSpace(commit.DisplayLabel))
+                ShowOsd($"스냅: {commit.DisplayLabel}", commit.TargetMonitor);
+        };
         TrayIcon.OpenSettingsRequested += () => _uiDispatcher.BeginInvoke(() => ShowSettingsWindow());
         TrayIcon.ContextMenuRequested += (x, y) => _uiDispatcher.BeginInvoke(() => ShowTrayPopup(x, y));
         SingleInstance.ShowSettingsSignaled += () => _uiDispatcher.BeginInvoke(() => ShowSettingsWindow());
         MessageWindow.DisplayOrWorkAreaChanged += OnDisplayOrWorkAreaChanged;
+        MessageWindow.SystemThemeChanged += OnSystemThemeChanged;
         MessageWindow.SessionEnding += () => ConfigService.FlushSync();
         ConfigService.ConfigSaved += () => _uiDispatcher.BeginInvoke(() => ConfigSaved?.Invoke());
+    }
+
+    private void OnSystemThemeChanged()
+    {
+        if (_disposed) return;
+        if (ConfigService.Current.General.Theme == ThemePreference.System)
+        {
+            _uiDispatcher.BeginInvoke(() =>
+            {
+                if (!_disposed)
+                    ThemeManager.Apply(ThemePreference.System);
+            });
+        }
     }
 
     private void OnHotkeyTriggered(HotkeyActionTarget target)
     {
         if (_disposed) return;
 
+        // Avoid tiling MainWindow while user is actively recording a hotkey inside it
+        if (_mainWindow is not null &&
+            _mainWindow.IsRecordingHotkey &&
+            WindowOps.GetForegroundRootWindow() == _mainWindowHwnd)
+        {
+            _mainWindow.NotifyExternalOrExistingHotkeyDuringRecord();
+            return;
+        }
+
+        var gen = ConfigService.Current.General;
+
         if (target.SplitPresetId.HasValue)
         {
-            _ = PlacementDispatcher.DispatchForegroundSplitAsync(target.SplitPresetId.Value);
+            var requested = target.SplitPresetId.Value;
+            _ = Task.Run(async () =>
+            {
+                var (res, applied, mon) = await PlacementDispatcher.DispatchForegroundSplitWithInfoAsync(
+                    requested, gen.ScreenMarginPx, gen.WindowGapPx, gen.EnableSplitCycle).ConfigureAwait(false);
+                if (res.Outcome is PlacementOutcome.Success or PlacementOutcome.ConstrainedByApp)
+                {
+                    string label = SplitPresets.ById.TryGetValue(applied, out var def) ? def.DisplayName : applied.ToString();
+                    ShowOsd(label, mon);
+                }
+            });
+        }
+        else if (target.UtilityActionId.HasValue)
+        {
+            var action = target.UtilityActionId.Value;
+            _ = Task.Run(async () =>
+            {
+                var (res, label, mon) = await PlacementDispatcher.DispatchUtilityActionAsync(action, gen.ScreenMarginPx).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(label) &&
+                    (res.Outcome is PlacementOutcome.Success or PlacementOutcome.ConstrainedByApp || action == UtilityActionId.UndoPlacement))
+                {
+                    ShowOsd(label, mon);
+                }
+            });
         }
         else if (!string.IsNullOrEmpty(target.CustomZoneId))
         {
@@ -273,7 +455,12 @@ public sealed class AppController : IDisposable
                 .FirstOrDefault(z => string.Equals(z.Id, target.CustomZoneId, StringComparison.Ordinal));
             if (zone is not null)
             {
-                _ = PlacementDispatcher.DispatchForegroundCustomZoneAsync(zone);
+                _ = Task.Run(async () =>
+                {
+                    var (res, mon) = await PlacementDispatcher.DispatchForegroundCustomZoneWithInfoAsync(zone, gen.ScreenMarginPx).ConfigureAwait(false);
+                    if (res.Outcome is PlacementOutcome.Success or PlacementOutcome.ConstrainedByApp)
+                        ShowOsd(zone.Name, mon);
+                });
             }
         }
     }
@@ -302,11 +489,15 @@ public sealed class AppController : IDisposable
         }
 
         var monitor = MonitorService.FromPoint(cursorX, cursorY);
+        var cfg = ConfigService.Current;
         var popup = new TrayPopupWindow(
             isElevated: IsElevated,
-            isSnapEnabled: ConfigService.Current.General.EnableShiftDragSnapBeta,
+            isSnapEnabled: cfg.General.EnableShiftDragSnapBeta,
+            profiles: cfg.ShortcutProfiles,
+            activeProfileId: cfg.GetActiveProfile().Id,
             openSettings: () => ShowSettingsWindow(),
             setSnapEnabled: enabled => SetShiftDragSnapEnabled(enabled, fromUserToggle: true),
+            switchProfile: id => SwitchProfile(id, showToast: true),
             exitApp: ShutdownApplication);
 
         popup.Closed += (_, _) =>
@@ -362,13 +553,13 @@ public sealed class AppController : IDisposable
 
     private void OnMainWindowClosed(object? sender, EventArgs e)
     {
+        _mainWindowHwnd = 0;
         if (_mainWindow is not null)
         {
             _mainWindow.Closed -= OnMainWindowClosed;
             _mainWindow = null;
         }
 
-        // Release closed visual tree memory and softly trim idle tray working set
         _uiDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, TrimIdleMemory);
     }
 

@@ -30,6 +30,7 @@ public interface IWindowOperations
     bool IsWindowFullscreen(nint hwnd, MonitorSnapshot monitor);
     bool IsToolWindow(nint hwnd);
     nint GetForegroundRootWindow();
+    IReadOnlyList<MonitorSnapshot> GetAllMonitors() => GetPrimaryMonitor() is { } p ? [p] : [];
     MonitorSnapshot? GetMonitorFromWindow(nint hwnd);
     MonitorSnapshot? GetPrimaryMonitor();
     bool TryGetWindowRect(nint hwnd, out PixelRect rect);
@@ -37,6 +38,8 @@ public interface IWindowOperations
     bool TryGetWindowShowCmd(nint hwnd, out uint showCmd);
     bool RestoreWithPlacement(nint hwnd, PixelRect rcNormalPosition, out int lastError);
     bool SetWindowPos(nint hwnd, int x, int y, int width, int height, bool noSize, out int lastError);
+    bool ShowWindowMaximize(nint hwnd) => false;
+    bool ShowWindowRestore(nint hwnd) => false;
 }
 
 public sealed class Win32WindowOperations : IWindowOperations
@@ -69,6 +72,7 @@ public sealed class Win32WindowOperations : IWindowOperations
         return root != 0 ? root : fg;
     }
 
+    public IReadOnlyList<MonitorSnapshot> GetAllMonitors() => _monitors.GetAllMonitors();
     public MonitorSnapshot? GetMonitorFromWindow(nint hwnd) => _monitors.FromWindow(hwnd);
     public MonitorSnapshot? GetPrimaryMonitor() => _monitors.GetPrimaryMonitor();
 
@@ -137,6 +141,12 @@ public sealed class Win32WindowOperations : IWindowOperations
         lastError = ok ? 0 : Marshal.GetLastWin32Error();
         return ok;
     }
+
+    public bool ShowWindowMaximize(nint hwnd) =>
+        NativeMethods.ShowWindow(hwnd, NativeConstants.SW_SHOWMAXIMIZED);
+
+    public bool ShowWindowRestore(nint hwnd) =>
+        NativeMethods.ShowWindow(hwnd, NativeConstants.SW_RESTORE);
 }
 
 /// <summary>
@@ -147,18 +157,24 @@ public sealed class WindowManagerService
 {
     private readonly IWindowOperations _ops;
     private readonly DiagnosticsService? _diagnostics;
+    private readonly WindowHistoryService? _history;
 
-    public WindowManagerService(IWindowOperations ops, DiagnosticsService? diagnostics = null)
+    public WindowManagerService(
+        IWindowOperations ops,
+        DiagnosticsService? diagnostics = null,
+        WindowHistoryService? history = null)
     {
         _ops = ops;
         _diagnostics = diagnostics;
+        _history = history;
     }
 
     public PlacementExecutionResult ExecuteInitialPlacement(
         nint hwnd,
         MonitorSnapshot targetMonitor,
         PixelRect targetVisible,
-        bool isFromDragSnap)
+        bool isFromDragSnap,
+        bool recordUndoSnapshot = true)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
 
@@ -172,12 +188,24 @@ public sealed class WindowManagerService
         if (_ops.IsWindowFullscreen(hwnd, currentMonitor))
             return new PlacementExecutionResult(PlacementOutcome.IgnoredFullscreen, targetVisible, false, false, sw.ElapsedMilliseconds);
 
-        // 1. Restore maximized or minimized window via SetWindowPlacement (WS_EX_TOOLWINDOW aware)
+        // 1. Capture pre-placement snapshot for v1.2 Undo & restore maximized/minimized if needed
         bool wasMaximizedOrMinimized = false;
-        if (_ops.TryGetWindowShowCmd(hwnd, out uint showCmd) &&
-            (showCmd == NativeConstants.SW_SHOWMAXIMIZED || showCmd == NativeConstants.SW_SHOWMINIMIZED))
+        bool wasMaximized = false;
+        if (_ops.TryGetWindowShowCmd(hwnd, out uint showCmd))
         {
-            wasMaximizedOrMinimized = true;
+            wasMaximized = showCmd == NativeConstants.SW_SHOWMAXIMIZED;
+            wasMaximizedOrMinimized = wasMaximized || showCmd == NativeConstants.SW_SHOWMINIMIZED;
+        }
+
+        if (recordUndoSnapshot && _history is not null)
+        {
+            var preVisible = MeasureLiveVisibleRect(hwnd, PixelRect.Empty);
+            if (!preVisible.IsEmpty)
+                _history.RecordSnapshot(hwnd, new WindowStateSnapshot(preVisible, wasMaximized, currentMonitor.Handle));
+        }
+
+        if (wasMaximizedOrMinimized)
+        {
             var primaryWork = _ops.GetPrimaryMonitor()?.WorkArea ?? targetMonitor.WorkArea;
             bool isTool = _ops.IsToolWindow(hwnd);
             var rcNormal = WindowPlacementPlanner.ComputeNormalPositionForPlacement(

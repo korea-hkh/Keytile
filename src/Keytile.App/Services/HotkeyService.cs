@@ -13,11 +13,12 @@ public enum HotkeyRegistrationState
 
 public sealed record HotkeyActionTarget(
     SplitPresetId? SplitPresetId,
-    string? CustomZoneId);
+    string? CustomZoneId,
+    UtilityActionId? UtilityActionId = null);
 
 /// <summary>
 /// Manages global Win32 RegisterHotKey bindings (with MOD_NOREPEAT) on the UI thread.
-/// Tracks per-action registration status so the UI can flag external-app conflicts.
+/// Tracks per-action registration status across active profile's splits, utilities, and custom zones.
 /// </summary>
 public sealed class HotkeyService : IDisposable
 {
@@ -26,6 +27,7 @@ public sealed class HotkeyService : IDisposable
 
     private readonly Dictionary<int, HotkeyActionTarget> _idToTarget = [];
     private readonly Dictionary<SplitPresetId, HotkeyRegistrationState> _splitStates = [];
+    private readonly Dictionary<UtilityActionId, HotkeyRegistrationState> _utilityStates = [];
     private readonly Dictionary<string, HotkeyRegistrationState> _zoneStates = new(StringComparer.Ordinal);
     private int _nextId = 1000;
     private bool _disposed;
@@ -43,6 +45,9 @@ public sealed class HotkeyService : IDisposable
     public HotkeyRegistrationState GetSplitState(SplitPresetId presetId) =>
         _splitStates.TryGetValue(presetId, out var state) ? state : HotkeyRegistrationState.Unassigned;
 
+    public HotkeyRegistrationState GetUtilityState(UtilityActionId actionId) =>
+        _utilityStates.TryGetValue(actionId, out var state) ? state : HotkeyRegistrationState.Unassigned;
+
     public HotkeyRegistrationState GetZoneState(string zoneId) =>
         _zoneStates.TryGetValue(zoneId, out var state) ? state : HotkeyRegistrationState.Unassigned;
 
@@ -50,11 +55,14 @@ public sealed class HotkeyService : IDisposable
     {
         UnregisterAll();
         _splitStates.Clear();
+        _utilityStates.Clear();
         _zoneStates.Clear();
+
+        var activeProfile = config.GetActiveProfile();
 
         foreach (var preset in SplitPresets.All)
         {
-            if (!config.SplitHotkeys.TryGetValue(preset.Id, out var binding) || binding is null)
+            if (!activeProfile.SplitHotkeys.TryGetValue(preset.Id, out var binding) || binding is null)
             {
                 _splitStates[preset.Id] = HotkeyRegistrationState.Unassigned;
                 continue;
@@ -66,8 +74,28 @@ public sealed class HotkeyService : IDisposable
                 continue;
             }
 
-            bool ok = TryRegisterInternal(binding, new HotkeyActionTarget(preset.Id, null));
+            bool ok = TryRegisterInternal(binding, new HotkeyActionTarget(preset.Id, null, null));
             _splitStates[preset.Id] = ok
+                ? HotkeyRegistrationState.Registered
+                : HotkeyRegistrationState.ConflictExternal;
+        }
+
+        foreach (var util in UtilityActions.All)
+        {
+            if (!activeProfile.UtilityHotkeys.TryGetValue(util.Id, out var binding) || binding is null)
+            {
+                _utilityStates[util.Id] = HotkeyRegistrationState.Unassigned;
+                continue;
+            }
+
+            if (!HotkeyValidator.Validate(binding).IsValid)
+            {
+                _utilityStates[util.Id] = HotkeyRegistrationState.Unassigned;
+                continue;
+            }
+
+            bool ok = TryRegisterInternal(binding, new HotkeyActionTarget(null, null, util.Id));
+            _utilityStates[util.Id] = ok
                 ? HotkeyRegistrationState.Registered
                 : HotkeyRegistrationState.ConflictExternal;
         }
@@ -86,7 +114,7 @@ public sealed class HotkeyService : IDisposable
                 continue;
             }
 
-            bool ok = TryRegisterInternal(zone.Hotkey, new HotkeyActionTarget(null, zone.Id));
+            bool ok = TryRegisterInternal(zone.Hotkey, new HotkeyActionTarget(null, zone.Id, null));
             _zoneStates[zone.Id] = ok
                 ? HotkeyRegistrationState.Registered
                 : HotkeyRegistrationState.ConflictExternal;

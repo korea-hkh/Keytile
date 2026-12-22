@@ -212,6 +212,14 @@ internal static class NativeMethods
     [DllImport("shell32.dll")]
     public static extern int SHQueryUserNotificationState(out QUERY_USER_NOTIFICATION_STATE pquns);
 
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    public static extern nint SHGetFileInfoW(
+        string pszPath,
+        uint dwFileAttributes,
+        out SHFILEINFOW psfi,
+        uint cbFileInfo,
+        uint uFlags);
+
     // ===== kernel32.dll =====
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern nint GetModuleHandleW(string? lpModuleName);
