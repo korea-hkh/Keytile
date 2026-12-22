@@ -1320,7 +1320,72 @@
                                 </StackPanel>
                             </Border>
 
-                            <!-- Card 4: Compact Action Bar (Export / Import / Restore Defaults / Reset) -->
+                            <!-- Card 4: 소프트웨어 업데이트 (GitHub Releases) -->
+                            <Border Style="{StaticResource GroupCardStyle}" Padding="13,11" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,9">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="업데이트"
+                                                       FontSize="14"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource InkBrush}"
+                                                       VerticalAlignment="Center" />
+                                            <Border Background="{DynamicResource CanvasBrush}"
+                                                    BorderBrush="{DynamicResource HairlineBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="5"
+                                                    Padding="7,2"
+                                                    Margin="8,0,0,0"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock x:Name="UpdateCurrentVersionText"
+                                                           Text="v1.3.0"
+                                                           FontSize="12"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource Ink80Brush}" />
+                                            </Border>
+                                            <TextBlock x:Name="UpdateStatusText"
+                                                       Text=""
+                                                       FontSize="12"
+                                                       Foreground="{DynamicResource Ink48Brush}"
+                                                       VerticalAlignment="Center"
+                                                       Margin="9,0,0,0"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+
+                                        <Button x:Name="CheckUpdatesButton"
+                                                Grid.Column="1"
+                                                Content="지금 업데이트 확인"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                Padding="10,4"
+                                                FontSize="12"
+                                                Click="OnCheckUpdatesClick" />
+                                    </Grid>
+
+                                    <Border Height="1" Background="{DynamicResource DividerSoftBrush}" Margin="0,0,0,9" />
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="시작 시 GitHub Releases에서 자동 업데이트 확인"
+                                                   FontSize="12.5"
+                                                   Foreground="{DynamicResource Ink80Brush}"
+                                                   VerticalAlignment="Center" />
+                                        <CheckBox x:Name="AutoUpdateCheckToggle"
+                                                  Grid.Column="1"
+                                                  Style="{StaticResource PillToggleSwitchStyle}"
+                                                  VerticalAlignment="Center"
+                                                  Click="OnAutoUpdateCheckToggleClick" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Card 5: Compact Action Bar (Export / Import / Restore Defaults / Reset) -->
                             <Border Style="{StaticResource GroupCardStyle}" Padding="12,10">
                                 <StackPanel>
                                     <Grid>

@@ -4,7 +4,7 @@
 
 **단축키 한 번으로 1/2 · 1/3 · 2/3 · 4분할과 나만의 지정 영역에 창을 정확하게 배치**하고, **`Shift + 드래그` 스냅**으로 가로/세로 멀티 모니터별 레이아웃까지 자유롭게 전환할 수 있는 단일 목적 데스크톱 유틸리티입니다.
 
-> **핵심 사양:** `.NET 10 (WPF + Win32 P/Invoke)` · 앱 본체 외부 런타임 NuGet 의존성 `0` · 트레이 유휴 메모리 `~27–31 MB` · 배치 응답 `5–8 ms` · 인접 경계 오차 `0 px` · xUnit 자동화 테스트 `92 / 92` 통과
+> **핵심 사양:** `.NET 10 (WPF + Win32 P/Invoke)` · 앱 본체 외부 런타임 NuGet 의존성 `0` · 트레이 유휴 메모리 `~27–31 MB` · 배치 응답 `5–8 ms` · 인접 경계 오차 `0 px` · xUnit 자동화 테스트 `114 / 114` 통과
 
 ---
 
@@ -33,7 +33,7 @@
 ### 4. 외부 앱 충돌 감지 & Windows 11 맞춤 편의성
 - **`WinHotKey` 단축키 충돌 감지:** `%AppData%\WinHotKey\config.json` (및 MSIX 로밍 경로)을 읽기 전용으로 스캔해 실행 여부와 무관하게 중복 단축키의 정확한 항목명을 팝업·녹화 경고·상단 배너·툴팁으로 안내합니다.
 - **PowerToys FancyZones 감지:** `shiftDrag` 설정 상태를 판별해 직접 충돌 시에만 경고 팝업을 띄웁니다.
-- **테마 · 여백 · 제외 앱 · OSD · 백업:** Windows 11 시스템/라이트/다크 실시간 테마, 창 간격(`Gap`)·화면 여백(`Margin`) 슬라이더, 네이티브 앱 아이콘 + **한글 초성 검색**(예: `ㄱㅅㄱ`) 제외 앱 선택기, 클릭 투과 경량 OSD 토스트, JSON 설정 내보내기/가져오기 및 원자적 자동 백업.
+- **테마 · 여백 · 제외 앱 · OSD · 백업 · 자동 업데이트:** Windows 11 시스템/라이트/다크 실시간 테마, 창 간격(`Gap`)·화면 여백(`Margin`) 슬라이더, 네이티브 앱 아이콘 + **한글 초성 검색**(예: `ㄱㅅㄱ`) 제외 앱 선택기, 클릭 투과 경량 OSD 토스트, JSON 설정 내보내기/가져오기 및 원자적 자동 백업, **GitHub Releases 기반 자동 업데이트 확인·SHA-256 무결성 검증·원클릭 설치/교체**.
 
 ---
 
@@ -66,15 +66,16 @@
 요구 사항: `.NET 10 SDK` (Windows x64), 인스톨러 빌드 시 `Inno Setup 6` (`ISCC.exe`)
 
 ```powershell
-# 1. Release 빌드 및 단위 테스트 (92개)
+# 1. Release 빌드 및 단위 테스트 (114개)
 dotnet build Keytile.sln -c Release
 dotnet test Keytile.sln -c Release --no-build
 
-# 2. 자체 포함(Self-Contained) 포터블 ZIP + Inno Setup 설치 파일 생성 (publish\ 폴더 출력)
+# 2. 자체 포함(Self-Contained) 포터블 ZIP + Inno Setup 설치 파일 + SHA256SUMS.txt 생성 (publish\ 폴더 출력)
 powershell -ExecutionPolicy Bypass -File .\scripts\publish-release.ps1 -SelfContained -Version 1.3.0
 
-# 3. 프레임워크 종속(경량) 포터블 ZIP + 설치 파일 생성 (.NET 10 Desktop Runtime 설치 환경용)
-powershell -ExecutionPolicy Bypass -File .\scripts\publish-release.ps1 -Version 1.3.0
+# 3. GitHub Releases 자동 배포 (태그 푸시 시 GitHub Actions가 테스트·패키징·업로드 자동 실행)
+git tag v1.3.0
+git push origin v1.3.0
 
 # 4. 실측 PoC 검증 리포트 실행 (메모리·오버레이·DWM 배치 정밀도·단일 인스턴스 IPC)
 Start-Process -FilePath .\publish\win-x64\Keytile.exe -ArgumentList @("--poc-verify", "$env:TEMP\keytile-poc.json") -Wait
@@ -100,9 +101,10 @@ Get-Content "$env:TEMP\keytile-poc.json"
 ```text
 Keytile/
 ├── src/Keytile.App/          # WPF + Win32 앱 본체 (Models, Services, Native, Views, Controls, Themes)
-├── tests/Keytile.Tests/      # xUnit 단위 테스트 스위트 (92개 테스트)
+├── tests/Keytile.Tests/      # xUnit 단위 테스트 스위트 (114개 테스트)
+├── .github/workflows/release.yml # 태그 푸시 기반 GitHub Releases 자동 빌드·배포 워크플로
 ├── installer/Keytile.iss     # Inno Setup 6 Windows x64 설치 스크립트
-├── scripts/publish-release.ps1 # 포터블 ZIP 및 인스톨러 원클릭 패키징 스크립트
+├── scripts/publish-release.ps1 # 포터블 ZIP, 인스톨러, SHA256SUMS.txt 원클릭 패키징 스크립트
 ├── docs/ui-prototype.html    # v1.3 인터랙티브 UI 프로토타입
 ├── PRD.md                    # 제품 요구사항 정의서 (Rev 4.0)
 ├── TRD.md                    # 기술 요구사항 및 아키텍처 정의서 (Rev 4.0)

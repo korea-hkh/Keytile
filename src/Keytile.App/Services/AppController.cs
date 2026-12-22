@@ -31,6 +31,7 @@ public sealed class AppController : IDisposable
     public StartupService StartupService { get; }
     public PowerToysDetector PowerToysDetector { get; }
     public WinHotKeyConflictDetector WinHotKeyDetector { get; }
+    public UpdateService UpdateService { get; }
     public SingleInstanceService SingleInstance { get; }
 
     public bool IsElevated { get; }
@@ -38,6 +39,8 @@ public sealed class AppController : IDisposable
     public PowerToysDetectionResult LastPowerToysResult { get; private set; } =
         new(PowerToysConflictStatus.NoConflict, string.Empty);
     public WinHotKeyScanResult LastWinHotKeyScan { get; private set; } = WinHotKeyScanResult.Empty;
+    public UpdateCheckResult? LastUpdateCheck { get; private set; }
+    public bool IsCheckingForUpdates { get; private set; }
 
     private readonly Dispatcher _uiDispatcher;
     private MainWindow? _mainWindow;
@@ -45,6 +48,7 @@ public sealed class AppController : IDisposable
     private TrayPopupWindow? _trayPopup;
     private OsdToastWindow? _osdToast;
     private string _lastWarnedWinHotKeyFingerprint = string.Empty;
+    private bool _updateDialogOpen;
     private bool _disposed;
 
     public event Action? StateChanged;
@@ -93,6 +97,7 @@ public sealed class AppController : IDisposable
         StartupService = new StartupService(Diagnostics);
         PowerToysDetector = new PowerToysDetector();
         WinHotKeyDetector = new WinHotKeyConflictDetector();
+        UpdateService = new UpdateService(diagnostics: Diagnostics);
 
         WireEvents();
     }
@@ -148,12 +153,17 @@ public sealed class AppController : IDisposable
             ShowSettingsWindow();
         }
 
-        // 6. Run PowerToys & WinHotKey conflict checks asynchronously once at startup
+        // 6. Run PowerToys, WinHotKey & background GitHub Release update checks asynchronously
         if (ConfigService.Current.General.EnableShiftDragSnapBeta)
         {
             RunPowerToysCheckAsync(triggeredByUserToggle: false);
         }
         RunWinHotKeyCheckAsync(allowPopup: true);
+
+        if (ConfigService.Current.General.EnableAutoUpdateCheck)
+        {
+            _ = RunStartupUpdateCheckAsync();
+        }
 
         Diagnostics.Info("App", $"Keytile v1.3 started (elevated={IsElevated}, minimized={startMinimized}, taskbarFilter={MessageWindow.TaskbarCreatedFilterAllowed}).");
     }
@@ -240,6 +250,163 @@ public sealed class AppController : IDisposable
         else
         {
             StateChanged?.Invoke();
+        }
+    }
+
+    public void SetAutoUpdateCheckEnabled(bool enabled)
+    {
+        ConfigService.Current.General.EnableAutoUpdateCheck = enabled;
+        ConfigService.RequestSave();
+        StateChanged?.Invoke();
+    }
+
+    public async Task<UpdateCheckResult> CheckForUpdatesAsync(bool showDialogIfAvailable, Window? owner = null)
+    {
+        if (IsCheckingForUpdates)
+        {
+            return LastUpdateCheck ?? new UpdateCheckResult(
+                UpdateCheckStatus.UpToDate,
+                UpdateService.CurrentVersion,
+                null,
+                "업데이트를 확인하는 중입니다...");
+        }
+
+        IsCheckingForUpdates = true;
+        StateChanged?.Invoke();
+
+        UpdateCheckResult result;
+        try
+        {
+            result = await UpdateService.CheckForUpdateAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            IsCheckingForUpdates = false;
+        }
+
+        LastUpdateCheck = result;
+        await _uiDispatcher.InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            StateChanged?.Invoke();
+
+            if (showDialogIfAvailable &&
+                result.Status == UpdateCheckStatus.UpdateAvailable &&
+                result.LatestRelease is not null)
+            {
+                ShowUpdateDialog(result.LatestRelease, owner);
+            }
+        });
+
+        return result;
+    }
+
+    public void ShowUpdateDialog(UpdateReleaseInfo release, Window? owner = null)
+    {
+        if (_disposed || _updateDialogOpen)
+            return;
+
+        _updateDialogOpen = true;
+        try
+        {
+            var dialog = new UpdateAvailableDialog(
+                UpdateService,
+                UpdateService.CurrentVersion,
+                release,
+                preferInstaller: ProtectedPath.IsProtected,
+                applyCallback: ApplyDownloadedUpdate);
+
+            var resolvedOwner = owner ?? (_mainWindow is not null && _mainWindow.IsVisible ? _mainWindow : null);
+            if (resolvedOwner is not null)
+            {
+                dialog.Owner = resolvedOwner;
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            }
+
+            dialog.ShowDialog();
+
+            if (dialog.SkipThisVersion)
+            {
+                ConfigService.Current.General.SkippedUpdateVersion = release.VersionText;
+                ConfigService.RequestSave();
+                StateChanged?.Invoke();
+            }
+        }
+        finally
+        {
+            _updateDialogOpen = false;
+        }
+    }
+
+    public UpdateApplyResult ApplyDownloadedUpdate(UpdateDownloadResult download)
+    {
+        if (!download.Success || string.IsNullOrWhiteSpace(download.DownloadedFilePath))
+            return new UpdateApplyResult(false, false, download.ErrorMessage ?? "다운로드된 업데이트 파일이 없습니다.");
+
+        ConfigService.FlushSync();
+        SingleInstance.ReleaseMutexForHandoff();
+
+        UpdateApplyResult result;
+        if (download.IsInstallerPackage)
+        {
+            result = UpdateService.LaunchVerifiedInstaller(download.DownloadedFilePath);
+        }
+        else
+        {
+            string exePath = StartupService.GetCurrentExecutablePath();
+            string appDir = System.IO.Path.GetDirectoryName(exePath) ?? AppContext.BaseDirectory;
+            result = UpdateService.LaunchPortableZipUpdater(download.DownloadedFilePath, appDir, Environment.ProcessId);
+        }
+
+        if (!result.Launched)
+        {
+            SingleInstance.TryReacquireMutexAfterCancelledHandoff();
+            return result;
+        }
+
+        Diagnostics.Info("Update", $"Launched updater (installer={download.IsInstallerPackage}); exiting current Keytile process.");
+        _uiDispatcher.BeginInvoke(DispatcherPriority.Normal, ShutdownApplication);
+        return result;
+    }
+
+    private async Task RunStartupUpdateCheckAsync()
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2.5)).ConfigureAwait(false);
+            if (_disposed || !ConfigService.Current.General.EnableAutoUpdateCheck)
+                return;
+
+            var result = await UpdateService.CheckForUpdateAsync().ConfigureAwait(false);
+            LastUpdateCheck = result;
+
+            await _uiDispatcher.InvokeAsync(() =>
+            {
+                if (_disposed) return;
+                StateChanged?.Invoke();
+
+                if (result.Status == UpdateCheckStatus.UpdateAvailable && result.LatestRelease is not null)
+                {
+                    string? skipped = ConfigService.Current.General.SkippedUpdateVersion;
+                    if (string.Equals(skipped, result.LatestRelease.VersionText, StringComparison.OrdinalIgnoreCase))
+                        return;
+
+                    // Avoid interrupting an exclusive fullscreen game/presentation
+                    nint fg = WindowOps.GetForegroundRootWindow();
+                    if (fg != 0 && fg != _mainWindowHwnd)
+                    {
+                        var mon = MonitorService.FromWindow(fg);
+                        if (mon is not null && WindowFilter.IsWindowFullscreen(fg, mon))
+                            return;
+                    }
+
+                    ShowUpdateDialog(result.LatestRelease);
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Warn("Update", $"Startup update check skipped: {ex.Message}");
         }
     }
 
@@ -846,6 +1013,7 @@ public sealed class AppController : IDisposable
         TrayIcon.Dispose();
         PlacementDispatcher.Dispose();
         MessageWindow.Dispose();
+        UpdateService.Dispose();
         ConfigService.Dispose();
         SingleInstance.Dispose();
     }

@@ -369,6 +369,11 @@ public partial class MainWindow : Window
                 ? "작업 스케줄러를 통해 로그인 시 관리자 권한 창까지 바로 제어합니다."
                 : _controller.ProtectedPath.Reason;
 
+            // Tab 3: Auto-Update (GitHub Releases)
+            UpdateCurrentVersionText.Text = $"v{UpdateService.FormatVersion(_controller.UpdateService.CurrentVersion)}";
+            AutoUpdateCheckToggle.IsChecked = cfg.General.EnableAutoUpdateCheck;
+            SyncUpdateCardUi();
+
             // PowerToys info banner
             var pt = _controller.LastPowerToysResult;
             if (cfg.General.EnableShiftDragSnapBeta && pt.Status != PowerToysConflictStatus.NoConflict)
@@ -2395,6 +2400,79 @@ public partial class MainWindow : Window
     private void OnShowWinHotKeyConflictsClick(object sender, RoutedEventArgs e)
     {
         _controller.ShowWinHotKeyWarningModal(this);
+    }
+
+    private void SyncUpdateCardUi()
+    {
+        if (_controller.IsCheckingForUpdates)
+        {
+            UpdateStatusText.Text = "GitHub에서 최신 버전을 확인 중...";
+            UpdateStatusText.SetResourceReference(TextBlock.ForegroundProperty, "Ink48Brush");
+            CheckUpdatesButton.IsEnabled = false;
+            CheckUpdatesButton.Content = "확인 중...";
+            CheckUpdatesButton.Style = (Style)FindResource("SecondaryButtonStyle");
+            return;
+        }
+
+        CheckUpdatesButton.IsEnabled = true;
+        var last = _controller.LastUpdateCheck;
+        if (last is null)
+        {
+            UpdateStatusText.Text = string.Empty;
+            CheckUpdatesButton.Content = "지금 업데이트 확인";
+            CheckUpdatesButton.Style = (Style)FindResource("SecondaryButtonStyle");
+            return;
+        }
+
+        switch (last.Status)
+        {
+            case UpdateCheckStatus.UpdateAvailable when last.LatestRelease is not null:
+                UpdateStatusText.Text = $"새 버전 v{last.LatestRelease.VersionText} 사용 가능";
+                UpdateStatusText.SetResourceReference(TextBlock.ForegroundProperty, "PrimaryBrush");
+                CheckUpdatesButton.Content = $"v{last.LatestRelease.VersionText} 업데이트";
+                CheckUpdatesButton.Style = (Style)FindResource("PrimaryButtonStyle");
+                break;
+
+            case UpdateCheckStatus.UpToDate:
+                UpdateStatusText.Text = "최신 버전입니다";
+                UpdateStatusText.SetResourceReference(TextBlock.ForegroundProperty, "OkBrush");
+                CheckUpdatesButton.Content = "지금 업데이트 확인";
+                CheckUpdatesButton.Style = (Style)FindResource("SecondaryButtonStyle");
+                break;
+
+            case UpdateCheckStatus.NoReleasePublished:
+                UpdateStatusText.Text = "게시된 릴리스 없음";
+                UpdateStatusText.SetResourceReference(TextBlock.ForegroundProperty, "Ink48Brush");
+                CheckUpdatesButton.Content = "지금 업데이트 확인";
+                CheckUpdatesButton.Style = (Style)FindResource("SecondaryButtonStyle");
+                break;
+
+            default:
+                UpdateStatusText.Text = last.Message;
+                UpdateStatusText.SetResourceReference(TextBlock.ForegroundProperty, "WarnBrush");
+                CheckUpdatesButton.Content = "다시 확인";
+                CheckUpdatesButton.Style = (Style)FindResource("SecondaryButtonStyle");
+                break;
+        }
+    }
+
+    private void OnAutoUpdateCheckToggleClick(object sender, RoutedEventArgs e)
+    {
+        if (_suppressUiEvents) return;
+        SaveStatusText.Text = "저장 중...";
+        _controller.SetAutoUpdateCheckEnabled(AutoUpdateCheckToggle.IsChecked == true);
+    }
+
+    private async void OnCheckUpdatesClick(object sender, RoutedEventArgs e)
+    {
+        // If we already know an update is available, open the dialog immediately!
+        if (_controller.LastUpdateCheck is { Status: UpdateCheckStatus.UpdateAvailable, LatestRelease: not null } cached)
+        {
+            _controller.ShowUpdateDialog(cached.LatestRelease, this);
+            return;
+        }
+
+        await _controller.CheckForUpdatesAsync(showDialogIfAvailable: true, owner: this);
     }
 
     private void OnThemeOptionClick(object sender, RoutedEventArgs e)

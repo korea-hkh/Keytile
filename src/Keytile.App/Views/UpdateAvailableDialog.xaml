@@ -1,0 +1,117 @@
+<Window x:Class="Keytile.App.Views.UpdateAvailableDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Keytile 업데이트"
+        Width="490"
+        MaxHeight="560"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        WindowStyle="SingleBorderWindow"
+        Background="{DynamicResource CanvasBrush}"
+        FontFamily="{StaticResource KeytileFont}"
+        Closing="OnDialogClosing">
+    <StackPanel Margin="22,20,22,20">
+        <!-- Header -->
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+            <Border Width="30" Height="30" CornerRadius="15" Background="{DynamicResource PrimaryTintBrush}" Margin="0,0,10,0">
+                <TextBlock Text="↓" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource PrimaryBrush}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock x:Name="TitleText"
+                           Text="새 버전 업데이트가 있습니다"
+                           FontSize="15.5"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource InkBrush}" />
+                <TextBlock x:Name="VersionSummaryText"
+                           Text="현재 v1.3.0 → 최신 v1.3.1"
+                           FontSize="12"
+                           Foreground="{DynamicResource Ink48Brush}"
+                           Margin="0,2,0,0" />
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Install Mode & Integrity Info -->
+        <TextBlock x:Name="InstallModeHintText"
+                   FontSize="12.5"
+                   Foreground="{DynamicResource Ink80Brush}"
+                   TextWrapping="Wrap"
+                   LineHeight="19"
+                   Margin="0,0,0,10" />
+
+        <!-- Release Notes -->
+        <Border Background="{DynamicResource ParchmentBrush}"
+                BorderBrush="{DynamicResource HairlineBrush}"
+                BorderThickness="1"
+                CornerRadius="9"
+                Padding="12,10"
+                Margin="0,0,0,14">
+            <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <TextBlock x:Name="ReleaseNotesText"
+                           FontSize="12.5"
+                           Foreground="{DynamicResource Ink80Brush}"
+                           TextWrapping="Wrap"
+                           LineHeight="19" />
+            </ScrollViewer>
+        </Border>
+
+        <!-- Progress / Feedback Panel (shown during download or on error) -->
+        <StackPanel x:Name="ProgressPanel" Visibility="Collapsed" Margin="0,0,0,14">
+            <ProgressBar x:Name="DownloadProgressBar"
+                         Height="6"
+                         Minimum="0"
+                         Maximum="100"
+                         Value="0"
+                         BorderThickness="0"
+                         Background="{DynamicResource DividerSoftBrush}"
+                         Foreground="{DynamicResource PrimaryBrush}" />
+            <TextBlock x:Name="ProgressStatusText"
+                       FontSize="12"
+                       Foreground="{DynamicResource Ink80Brush}"
+                       TextWrapping="Wrap"
+                       Margin="0,6,0,0" />
+        </StackPanel>
+
+        <!-- Action Buttons -->
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Button x:Name="SkipVersionButton"
+                    Grid.Column="0"
+                    Content="이 버전 건너뛰기"
+                    Style="{StaticResource SecondaryButtonStyle}"
+                    Padding="10,6"
+                    FontSize="12"
+                    Margin="0,0,6,0"
+                    Click="OnSkipVersionClick" />
+
+            <Button x:Name="OpenReleasePageButton"
+                    Grid.Column="1"
+                    Content="릴리스 페이지"
+                    Style="{StaticResource SecondaryButtonStyle}"
+                    Padding="10,6"
+                    FontSize="12"
+                    Click="OnOpenReleasePageClick" />
+
+            <Button x:Name="LaterOrCancelButton"
+                    Grid.Column="3"
+                    Content="나중에"
+                    Style="{StaticResource SecondaryButtonStyle}"
+                    Margin="0,0,8,0"
+                    Click="OnLaterOrCancelClick" />
+
+            <Button x:Name="UpdateNowButton"
+                    Grid.Column="4"
+                    Content="지금 업데이트"
+                    Style="{StaticResource PrimaryButtonStyle}"
+                    Click="OnUpdateNowClick" />
+        </Grid>
+    </StackPanel>
+</Window>

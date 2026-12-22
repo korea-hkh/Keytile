@@ -56,6 +56,8 @@ public sealed class GeneralSettings
     public bool EnableWinHotKeyConflictCheck { get; set; } = true;
     public bool SuppressWinHotKeyWarning { get; set; }
     public bool SuppressLayoutDeleteWarning { get; set; }
+    public bool EnableAutoUpdateCheck { get; set; } = true;
+    public string? SkippedUpdateVersion { get; set; }
 }
 
 public sealed class AppConfig
@@ -248,7 +250,9 @@ public sealed class AppConfig
                 SnapTarget = General.SnapTarget,
                 EnableWinHotKeyConflictCheck = General.EnableWinHotKeyConflictCheck,
                 SuppressWinHotKeyWarning = General.SuppressWinHotKeyWarning,
-                SuppressLayoutDeleteWarning = General.SuppressLayoutDeleteWarning
+                SuppressLayoutDeleteWarning = General.SuppressLayoutDeleteWarning,
+                EnableAutoUpdateCheck = General.EnableAutoUpdateCheck,
+                SkippedUpdateVersion = General.SkippedUpdateVersion
             },
             ActiveProfileId = ActiveProfileId,
             ShortcutProfiles = clonedProfiles,

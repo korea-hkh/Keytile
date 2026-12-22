@@ -1,0 +1,96 @@
+name: Build and Publish Keytile Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.3.0)'
+        required: true
+        default: 'v1.3.0'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release version
+        id: version
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $tag = "${{ inputs.tag }}".Trim()
+          } else {
+            $tag = "${{ github.ref_name }}".Trim()
+          }
+          if (-not ($tag -match '^v(\d+\.\d+\.\d+)$')) {
+            throw "Release tag must follow vMAJOR.MINOR.PATCH format (got: '$tag')."
+          }
+          $ver = $Matches[1]
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Building Keytile Release $tag (Version=$ver)"
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Run unit tests (Release)
+        shell: pwsh
+        run: |
+          dotnet build Keytile.sln -c Release -p:Version=${{ steps.version.outputs.version }}
+          dotnet test Keytile.sln -c Release --no-build
+
+      - name: Ensure Inno Setup 6 is installed
+        shell: pwsh
+        run: |
+          $iscc = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "${env:ProgramFiles}\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+
+          if (-not $iscc) {
+            Write-Host "Installing Inno Setup 6 via Chocolatey..."
+            choco install innosetup -y --no-progress
+          } else {
+            Write-Host "Found Inno Setup 6 at: $iscc"
+          }
+
+      - name: Package Self-Contained ZIP, Inno Setup Installer, and SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File .\scripts\publish-release.ps1 `
+            -SelfContained `
+            -Version ${{ steps.version.outputs.version }}
+
+          $ver = "${{ steps.version.outputs.version }}"
+          $required = @(
+            "publish\Keytile-Setup-v$ver-x64.exe",
+            "publish\Keytile-v$ver-win-x64-self-contained.zip",
+            "publish\SHA256SUMS.txt"
+          )
+          foreach ($f in $required) {
+            if (-not (Test-Path $f)) {
+              throw "Expected release artifact missing: $f"
+            }
+          }
+          Get-Content "publish\SHA256SUMS.txt"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: Keytile ${{ steps.version.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            publish/Keytile-Setup-v${{ steps.version.outputs.version }}-x64.exe
+            publish/Keytile-v${{ steps.version.outputs.version }}-win-x64-self-contained.zip
+            publish/SHA256SUMS.txt

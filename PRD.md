@@ -33,7 +33,7 @@ Windows 11에는 기본 창 분할(`Win + 방향키` 1/2·1/4 분할, `Win + Z` 
 - 시스템 모니터링·클립보드·오디오 제어 등 올인원 유틸리티화.
 - macOS / Linux 크로스 플랫폼 지원 및 타 계정 자격 증명(Over-the-shoulder) UAC 승격 지원.
 - 게임 오버레이 및 안티치트/보안 솔루션 우회.
-- 자동 업데이트 서버 인프라 및 유료 EV 코드 서명(향후 검토 항목).
+- 유료 EV 코드 서명(향후 검토 항목).
 
 ### 1.5 성공 지표 및 실측 달성 현황 (v1.3 기준)
 | 지표 | 목표 기준 (SLA) | v1.3 실측 결과 | 판정 |
@@ -42,7 +42,7 @@ Windows 11에는 기본 창 분할(`Win + 방향키` 1/2·1/4 분할, `Win + Z` 
 | **배치 경계 정밀도** | 표준 앱 인접 분할 경계 오차 **`≤ 1px`** *(셀 증분 터미널 `≤ 1 cell`)* | **`0 px`** (1/3 분할 좌·중앙 경계 오차 `0px`) | **PASS** |
 | **오버레이 / 스포트라이트 지연** | `Shift` 입력 → 사전 워밍 오버레이 표시 **`≤ 50ms`** | **`11 ~ 17 ms`** (스포트라이트 `14ms`) | **PASS** |
 | **트레이 유휴 메모리 상한** | Working Set **`≤ 80MB`**, Private WS **`≤ 55MB`**, CPU `< 0.5%` | **WS `31.11 MB`**, **Private WS `31.41 MB`** | **PASS** |
-| **자동화 단위 테스트** | 핵심 순수 로직·마이그레이션·감지기 100% 통과 | **`92 / 92` 통과** (실패 0, 경고 0) | **PASS** |
+| **자동화 단위 테스트** | 핵심 순수 로직·마이그레이션·감지기·업데이터 100% 통과 | **`114 / 114` 통과** (실패 0, 경고 0) | **PASS** |
 
 ---
 
@@ -164,6 +164,11 @@ Windows 11에는 기본 창 분할(`Win + 방향키` 1/2·1/4 분할, `Win + Z` 
    - 자동 실행 3종: `자동 시작 안 함` / `일반 모드` (`HKCU\...\Run`, `--minimized`) / `관리자 모드` (`Task Scheduler 2.0 COM API`, `Program Files` 보호 경로 설치 시에만 활성화). 모드 전환 시 이전 등록 자동 정리, 제거 시 `--cleanup-all-startup`으로 전체 정리.
    - `Local\` `Mutex` + `EventWaitHandle` 양방향 현재 사용자 SID ACL 적용(관리자 선행 ↔ 일반 후행 지원; 타 계정 UAC는 비지원).
 7. **설정 내보내기 / 가져오기:** JSON 파일로 백업·복원(가져오기 시 대상 PC의 `StartupMode`는 보존하고 `V1→V2→V3` 마이그레이션 및 의미 정규화 자동 수행).
+8. **GitHub Releases 자동 업데이트 (`UpdateService`, `UpdateAvailableDialog`):**
+   - `https://api.github.com/repos/korea-hkh/Keytile/releases/latest`를 조회해 시작 시 자동 확인(토글 ON/OFF, 기본 ON) 및 `일반 설정`의 **`지금 업데이트 확인`** 수동 확인 지원.
+   - 새 버전 감지 시 알림 팝업(버전 비교·릴리스 노트·**지금 업데이트**·**이 버전 건너뛰기**·**릴리스 페이지**)을 표시하며, 사용자 승인 시에만 다운로드 시작.
+   - GitHub 공식 HTTPS 도메인 화이트리스트 + `SHA256SUMS.txt` 무결성 검증(불일치·누락 시 실행 차단)을 통과한 경우에만 설치판(`Setup.exe /SILENT /KEYTILE_RELAUNCH` 자동 덮어쓰기 후 일반 권한 재실행) 또는 포터블판(Zip-Slip 차단 압축 해제·파일 교체 후 재실행)을 적용.
+   - `.github/workflows/release.yml`로 `v*.*.*` 태그 푸시 시 테스트 → Self-Contained ZIP · Inno Setup `.exe` · `SHA256SUMS.txt` 자동 릴리스 업로드.
 
 ---
 
@@ -198,7 +203,9 @@ Windows 11에는 기본 창 분할(`Win + 방향키` 1/2·1/4 분할, `Win + Z` 
     "snapTarget": "PerMonitorLayout",
     "enableWinHotKeyConflictCheck": true,
     "suppressWinHotKeyWarning": false,
-    "suppressLayoutDeleteWarning": false
+    "suppressLayoutDeleteWarning": false,
+    "enableAutoUpdateCheck": true,
+    "skippedUpdateVersion": null
   },
   "activeProfileId": "profile-default",
   "shortcutProfiles": [

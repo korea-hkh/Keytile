@@ -183,7 +183,8 @@ flowchart TD
 - **양방향 User-SID ACL IPC:** `Local\Keytile_SingleInstance_Mutex_v1` 및 `Local\Keytile_ShowSettings_Event_v1` 모두에 현재 사용자 SID 권한 부여.
 - **안전한 UAC 승격 재시작:** `Process.Start(runas, "--wait-pid <pid> --show-settings")` 성공 확인 후에만 기존 프로세스 `FlushSync()` 및 종료.
 - **보호 경로 검증 + Task Scheduler 2.0 COM API:** `Program Files` 하위 비쓰기 ACL 경로에서만 `AdminTaskScheduler`(`RunLevel = HighestAvailable`) 허용, 메모리 XML 문자열로 직접 등록·삭제.
-- **전용 인스톨러 (`installer/Keytile.iss` & `scripts/publish-release.ps1`):** `Program Files\Keytile` 설치, `AppMutex` 검사, `[Run]`에 `runasoriginaluser` 적용(설치 직후 일반 사용자 권한으로 실행), `[UninstallRun]`에서 `Keytile.exe --cleanup-all-startup` 자동 실행. `publish-release.ps1`은 `Program Files (x86)`·`Program Files`·`%LocalAppData%\Programs` 경로의 Inno Setup 6(`ISCC.exe`)을 자동 탐지해 포터블 ZIP과 설치 `.exe`를 일괄 생성(`-SelfContained` 지원).
+- **전용 인스톨러 (`installer/Keytile.iss` & `scripts/publish-release.ps1` & `.github/workflows/release.yml`):** `Program Files\Keytile` 설치, `AppMutex` 검사, `[Run]`에 `runasoriginaluser` 적용(일반 설치 완료 및 `/KEYTILE_RELAUNCH` 사일런트 자동 업데이트 후 일반 사용자 권한으로 재실행), `[UninstallRun]`에서 `Keytile.exe --cleanup-all-startup` 자동 실행. `publish-release.ps1`은 `ISCC.exe` 자동 탐지 및 `SHA256SUMS.txt` 생성을 포함하며, `.github/workflows/release.yml`이 `v*.*.*` 태그 푸시 시 테스트·패키징·GitHub Releases 업로드를 자동화.
+- **GitHub Releases 자동 업데이터 (`UpdateService`, `UpdateAvailableDialog`):** 외부 NuGet 없이 `HttpClient` + `System.Text.Json` + `SHA256`으로 구현. 수동 리다이렉트 추적(최대 5홉)으로 모든 URL/리다이렉트를 공식 GitHub HTTPS 호스트로 제한하고, `SHA256SUMS.txt` 상수 시간 해시 검증 실패 시 즉시 중단(Fail-Closed). 설치판은 `SingleInstance.ReleaseMutexForHandoff()` 후 `/SILENT /CLOSEAPPLICATIONS /NORESTART /KEYTILE_RELAUNCH`로 인스톨러를 실행(UAC 취소 시 뮤텍스 복구), 포터블판은 Zip-Slip 검증 압축 해제 후 분리된 PowerShell 교체 스크립트로 PID 종료 대기·파일 교체·재실행 수행.
 
 ---
 
@@ -208,7 +209,7 @@ flowchart TD
 
 ---
 
-## 5. 자동화 테스트 스위트 (`tests/Keytile.Tests`, xUnit — 총 92개 통과)
+## 5. 자동화 테스트 스위트 (`tests/Keytile.Tests`, xUnit — 총 114개 통과)
 
 1. **`LayoutMathTests`:** 홀수 너비 13종 분수 0px 경계, `AwayFromZero` 통일, `Dip` 0px 경계 및 소형 모니터 클램핑, 반개구간, `StrictlyContains` + `Order` 우선순위, 최소/최대 크기 사후 클램핑.
 2. **`VisualEditorMathTests`:** 8방향 인터랙티브 드래그/리사이즈, 최소 크기·경계 클램핑, 픽셀↔`%`/`Dip` 왕복 변환, 자석 가이드 스냅.
@@ -219,3 +220,4 @@ flowchart TD
 7. **`PowerToysDetectorTests`:** 미실행, `FancyZones=false`, `shiftDrag=true`, `shiftDrag=false`, 손상 JSON 폴백.
 8. **`V12FeaturesTests`:** Gap/Margin 분수 계산, 분할 사이클, 중앙/최대화/Undo/모니터 이동, `ToggleShiftTap`/`SnapToNearest`/`Shift+Ctrl` 병합, `V1→V2` 마이그레이션 + 내보내기/가져오기, 실행 파일명 파싱 및 한글 초성 검색.
 9. **`V13FeaturesTests`:** `V2→V3` 마이그레이션 및 복수 레이아웃 왕복 저장, 편집 가능한 2/3/4분할 템플릿 0px 분수·Gap 반영 및 수동 편집 시 `TemplateSplitPresetId` 해제, 레거시 읽기 전용 템플릿 ID 자동 구체화, 가로/세로 멀티 모니터 동적 스냅 전환 및 고정 모드, 레이아웃 전환 단축키 유일성·교차 레이아웃 영역 단축키 재사용, `WinHotKeyConflictDetector` 항목별 정밀 충돌 탐지 및 파일 부재/손상 안전 폴백.
+10. **`UpdateServiceTests`:** SemVer 태그 파싱·비교, HTTPS GitHub 도메인 화이트리스트, `SHA256SUMS.txt` 파싱, GitHub API 응답(200/404/403/최신) 분기, 안전 리다이렉트+SHA-256 검증 성공, 위변조 해시·비인가 리다이렉트 차단, Zip-Slip 경로 이탈 차단, `AppConfig` 업데이트 설정 복제 보존.

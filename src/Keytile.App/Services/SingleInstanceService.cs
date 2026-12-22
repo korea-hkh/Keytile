@@ -316,6 +316,72 @@ public sealed class SingleInstanceService : IDisposable
         }
     }
 
+    /// <summary>
+    /// Temporarily releases the single-instance mutex right before launching an in-place updater/installer
+    /// so Inno Setup's AppMutex check does not block the upgrade.
+    /// </summary>
+    public void ReleaseMutexForHandoff()
+    {
+        if (_hMutex != 0)
+        {
+            if (_ownsMutex)
+            {
+                NativeMethods.ReleaseMutex(_hMutex);
+                _ownsMutex = false;
+            }
+            NativeMethods.CloseHandle(_hMutex);
+            _hMutex = 0;
+        }
+    }
+
+    /// <summary>
+    /// Re-acquires the single-instance mutex if an installer/updater handoff was cancelled (e.g. UAC cancelled).
+    /// </summary>
+    public bool TryReacquireMutexAfterCancelledHandoff()
+    {
+        if (_disposed || _hMutex != 0)
+            return true;
+
+        string sddl = BuildUserSidSddl();
+        nint sd = 0;
+        try
+        {
+            if (!NativeMethods.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                    sddl, NativeConstants.SDDL_REVISION_1, out sd, out _))
+            {
+                sd = 0;
+            }
+
+            var sa = new SECURITY_ATTRIBUTES
+            {
+                nLength = Marshal.SizeOf<SECURITY_ATTRIBUTES>(),
+                lpSecurityDescriptor = sd,
+                bInheritHandle = false
+            };
+
+            _hMutex = NativeMethods.CreateMutexW(ref sa, bInitialOwner: true, _mutexName);
+            if (_hMutex == 0)
+                return false;
+
+            int err = Marshal.GetLastWin32Error();
+            if (err == NativeConstants.ERROR_ALREADY_EXISTS)
+            {
+                NativeMethods.CloseHandle(_hMutex);
+                _hMutex = 0;
+                _ownsMutex = false;
+                return false;
+            }
+
+            _ownsMutex = true;
+            return true;
+        }
+        finally
+        {
+            if (sd != 0)
+                NativeMethods.LocalFree(sd);
+        }
+    }
+
     public void Dispose()
     {
         if (_disposed) return;

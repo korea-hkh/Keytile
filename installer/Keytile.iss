@@ -48,7 +48,24 @@ Name: "{autodesktop}\Keytile"; Filename: "{app}\Keytile.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\Keytile.exe"; Description: "{cm:LaunchProgram,Keytile}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\Keytile.exe"; Parameters: "--show-settings"; Flags: nowait runasoriginaluser; Check: ShouldRelaunchAfterSilentUpdate
 
 [UninstallRun]
 ; Remove both HKCU\Run and Keytile_AutoStart Task Scheduler entries before removing files
 Filename: "{app}\Keytile.exe"; Parameters: "--cleanup-all-startup"; RunOnceId: "CleanupKeytileStartup"; Flags: runhidden waituntilterminated
+
+[Code]
+function ShouldRelaunchAfterSilentUpdate: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+  begin
+    if CompareText(ParamStr(I), '/KEYTILE_RELAUNCH') = 0 then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+end;
