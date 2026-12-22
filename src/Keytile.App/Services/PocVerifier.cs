@@ -102,6 +102,14 @@ internal static class PocVerifier
                 DoEvents(app.Dispatcher, DispatcherPriority.Render);
                 swOverlay2.Stop();
                 controller.OverlayManager.HideAll();
+                DoEvents(app.Dispatcher, DispatcherPriority.Render);
+
+                // v1.1: Measure real-screen spotlight cutout expand & shrink
+                var swSpotlight = Stopwatch.StartNew();
+                controller.OverlayManager.ShowSpotlight(primary, sampleZone, sampleRect, 0);
+                DoEvents(app.Dispatcher, DispatcherPriority.Render);
+                swSpotlight.Stop();
+                controller.OverlayManager.HideAll();
                 DoEvents(app.Dispatcher, DispatcherPriority.ApplicationIdle);
 
                 // Open & Close MainWindow 3 times (lazy creation + disposal)
@@ -131,13 +139,15 @@ internal static class PocVerifier
                     privateWsLimitMb = 55.0,
                     overlayFirstExpandMs = swOverlay1.ElapsedMilliseconds,
                     overlayRepeatExpandMs = swOverlay2.ElapsedMilliseconds,
+                    spotlightExpandMs = swSpotlight.ElapsedMilliseconds,
                     overlayLimitMs = 50,
                     monitorCount = allMonitors.Count,
                     primaryResolution = $"{primary.MonitorBounds.Width}x{primary.MonitorBounds.Height} ({primary.ScalePercent}%)",
                     pass = wsAfterClose <= 80.0 &&
                            privateWorkingSetMb <= 55.0 &&
                            swOverlay1.ElapsedMilliseconds <= 50 &&
-                           swOverlay2.ElapsedMilliseconds <= 50
+                           swOverlay2.ElapsedMilliseconds <= 50 &&
+                           swSpotlight.ElapsedMilliseconds <= 50
                 };
             }
 

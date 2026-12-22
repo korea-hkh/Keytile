@@ -15,6 +15,7 @@ public sealed class AppController : IDisposable
     public ConfigService ConfigService { get; }
     public MonitorService MonitorService { get; }
     public WindowFilterService WindowFilter { get; }
+    public WindowCaptureService WindowCapture { get; }
     public Win32WindowOperations WindowOps { get; }
     public WindowManagerService WindowManager { get; }
     public PlacementDispatcher PlacementDispatcher { get; }
@@ -56,6 +57,7 @@ public sealed class AppController : IDisposable
         ConfigService = new ConfigService(configDirectory: configDirectory, diagnostics: Diagnostics);
         MonitorService = new MonitorService();
         WindowFilter = new WindowFilterService();
+        WindowCapture = new WindowCaptureService(MonitorService, WindowFilter);
         WindowOps = new Win32WindowOperations(MonitorService, WindowFilter);
         WindowManager = new WindowManagerService(WindowOps, Diagnostics);
         PlacementDispatcher = new PlacementDispatcher(WindowOps, WindowManager, Diagnostics);

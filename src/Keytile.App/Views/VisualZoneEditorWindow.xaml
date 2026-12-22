@@ -1,0 +1,84 @@
+<Window x:Class="Keytile.App.Views.VisualZoneEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Keytile 비주얼 영역 편집"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Topmost="True"
+        FontFamily="{StaticResource KeytileFont}"
+        PreviewKeyDown="OnWindowPreviewKeyDown">
+
+    <Grid x:Name="RootGrid">
+        <!-- Interactive drawing & cutout surface -->
+        <Canvas x:Name="EditorCanvas"
+                Background="Transparent"
+                ClipToBounds="True"
+                MouseLeftButtonDown="OnCanvasMouseLeftButtonDown"
+                MouseMove="OnCanvasMouseMove"
+                MouseLeftButtonUp="OnCanvasMouseLeftButtonUp"
+                LostMouseCapture="OnCanvasLostMouseCapture" />
+
+        <!-- Floating Top-Center Frosted Toolbar -->
+        <Border x:Name="FloatingToolbar"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Margin="0,18,0,0"
+                Background="#F5FFFFFF"
+                BorderBrush="{StaticResource HairlineBrush}"
+                BorderThickness="1"
+                CornerRadius="12"
+                Padding="14,9">
+            <Border.Effect>
+                <DropShadowEffect Color="#000000" BlurRadius="22" ShadowDepth="6" Opacity="0.22" />
+            </Border.Effect>
+
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="비주얼 영역 편집"
+                           FontSize="13.5"
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource InkBrush}"
+                           VerticalAlignment="Center" />
+
+                <Border Background="{StaticResource PrimaryTintBrush}"
+                        CornerRadius="5"
+                        Padding="7,2"
+                        Margin="8,0,12,0"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="MonitorBadgeText"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource PrimaryBrush}" />
+                </Border>
+
+                <TextBlock Text="빈 공간 드래그: 새 영역 추가 · 모서리 드래그: 크기 조절 · Alt: 자석 끄기 · Del: 삭제"
+                           FontSize="12"
+                           Foreground="{StaticResource Ink48Brush}"
+                           VerticalAlignment="Center"
+                           Margin="0,0,14,0" />
+
+                <CheckBox x:Name="GuidesToggle"
+                          Content="가이드"
+                          IsChecked="True"
+                          FontSize="12"
+                          Foreground="{StaticResource Ink80Brush}"
+                          VerticalAlignment="Center"
+                          Margin="0,0,12,0"
+                          Click="OnGuidesToggleClick" />
+
+                <Button Content="취소 (Esc)"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Padding="11,5"
+                        Margin="0,0,6,0"
+                        Click="OnCancelClick" />
+
+                <Button Content="적용 (Enter)"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Padding="13,5"
+                        Click="OnApplyClick" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

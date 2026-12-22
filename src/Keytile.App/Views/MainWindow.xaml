@@ -71,7 +71,7 @@
                                    Foreground="{StaticResource InkBrush}"
                                    VerticalAlignment="Center" />
                         <Border Background="#E8E8ED" CornerRadius="5" Padding="6,1" Margin="7,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="v1.0" FontSize="12" Foreground="{StaticResource Ink48Brush}" FontWeight="Medium" />
+                            <TextBlock Text="v1.1" FontSize="12" Foreground="{StaticResource Ink48Brush}" FontWeight="Medium" />
                         </Border>
                     </StackPanel>
 
@@ -361,10 +361,22 @@
                                 </Border>
                             </StackPanel>
 
-                            <Button Grid.Column="1"
-                                    Content="+ 영역 추가"
-                                    Style="{StaticResource PrimaryButtonStyle}"
-                                    Click="OnAddZoneClick" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="CaptureWindowButton"
+                                        Content="창 캡처"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Margin="0,0,6,0"
+                                        ToolTip="현재 열려 있는 창의 위치와 크기를 지정 영역으로 가져옵니다"
+                                        Click="OnCaptureWindowClick" />
+                                <Button Content="화면에서 편집"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Margin="0,0,6,0"
+                                        ToolTip="실제 모니터 화면에서 마우스 드래그로 지정 영역을 직접 추가·조절합니다"
+                                        Click="OnOpenVisualEditorClick" />
+                                <Button Content="+ 영역 추가"
+                                        Style="{StaticResource PrimaryButtonStyle}"
+                                        Click="OnAddZoneClick" />
+                            </StackPanel>
                         </Grid>
 
                         <!-- Row 1: Optional Inline Feedback Banner -->
@@ -409,7 +421,7 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="화면 미리보기 (클릭하여 영역 선택)"
+                                            <TextBlock Text="화면 미리보기 (드래그 이동 · 모서리 크기 조절)"
                                                        FontSize="12.5"
                                                        FontWeight="SemiBold"
                                                        Foreground="{StaticResource Ink80Brush}"
@@ -440,7 +452,10 @@
                                                         Background="#FCFCFE"
                                                         ClipToBounds="True"
                                                         SizeChanged="OnPreviewCanvasSizeChanged"
-                                                        MouseLeftButtonDown="OnPreviewCanvasMouseDown" />
+                                                        MouseLeftButtonDown="OnPreviewCanvasMouseDown"
+                                                        MouseMove="OnPreviewCanvasMouseMove"
+                                                        MouseLeftButtonUp="OnPreviewCanvasMouseUp"
+                                                        LostMouseCapture="OnPreviewCanvasLostMouseCapture" />
                                                 <!-- Simulated Taskbar Strip -->
                                                 <Border Grid.Row="1"
                                                         Background="#EFEFF3"

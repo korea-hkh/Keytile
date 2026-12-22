@@ -10,6 +10,22 @@ public readonly record struct PostClampPlan(
     int TargetTop,
     bool IsConstrainedByApp);
 
+public enum ZoneDragHandle
+{
+    None,
+    Move,
+    TopLeft,
+    Top,
+    TopRight,
+    Right,
+    BottomRight,
+    Bottom,
+    BottomLeft,
+    Left
+}
+
+public readonly record struct ZoneCoordinates(double X, double Y, double Width, double Height);
+
 /// <summary>
 /// Pure coordinate calculation, overlap hit-testing, and post-placement clamping logic.
 /// All rounding uses MidpointRounding.AwayFromZero on both edges for 0px adjacent gaps.
@@ -263,5 +279,232 @@ public static class LayoutMath
             TargetLeft: targetLeft,
             TargetTop: targetTop,
             IsConstrainedByApp: constrainedLarger || constrainedSmaller);
+    }
+
+    /// <summary>
+    /// Applies interactive move or 8-direction resize in physical pixels,
+    /// enforcing unit minimum sizes (5% or 120 DIP) and clamping strictly within workArea.
+    /// </summary>
+    public static PixelRect ApplyInteractiveDrag(
+        PixelRect initialRect,
+        ZoneDragHandle handle,
+        int dxPx,
+        int dyPx,
+        PixelRect workArea,
+        double scaleX,
+        double scaleY,
+        ZoneUnit unit)
+    {
+        if (workArea.IsEmpty || handle == ZoneDragHandle.None)
+            return initialRect;
+
+        if (scaleX <= 0) scaleX = 1.0;
+        if (scaleY <= 0) scaleY = 1.0;
+
+        int minW = unit == ZoneUnit.Percentage
+            ? Math.Max(1, RoundAway(workArea.Width * 0.05))
+            : Math.Min(workArea.Width, Math.Max(1, RoundAway(MinDipDimension * scaleX)));
+        int minH = unit == ZoneUnit.Percentage
+            ? Math.Max(1, RoundAway(workArea.Height * 0.05))
+            : Math.Min(workArea.Height, Math.Max(1, RoundAway(MinDipDimension * scaleY)));
+
+        if (handle == ZoneDragHandle.Move)
+        {
+            int w = Math.Clamp(initialRect.Width, minW, workArea.Width);
+            int h = Math.Clamp(initialRect.Height, minH, workArea.Height);
+            int left = Math.Clamp(initialRect.Left + dxPx, workArea.Left, workArea.Right - w);
+            int top = Math.Clamp(initialRect.Top + dyPx, workArea.Top, workArea.Bottom - h);
+            return new PixelRect(left, top, left + w, top + h);
+        }
+
+        int l = initialRect.Left;
+        int t = initialRect.Top;
+        int r = initialRect.Right;
+        int b = initialRect.Bottom;
+
+        if (handle is ZoneDragHandle.TopLeft or ZoneDragHandle.Left or ZoneDragHandle.BottomLeft)
+            l = Math.Clamp(initialRect.Left + dxPx, workArea.Left, r - minW);
+
+        if (handle is ZoneDragHandle.TopRight or ZoneDragHandle.Right or ZoneDragHandle.BottomRight)
+            r = Math.Clamp(initialRect.Right + dxPx, l + minW, workArea.Right);
+
+        if (handle is ZoneDragHandle.TopLeft or ZoneDragHandle.Top or ZoneDragHandle.TopRight)
+            t = Math.Clamp(initialRect.Top + dyPx, workArea.Top, b - minH);
+
+        if (handle is ZoneDragHandle.BottomLeft or ZoneDragHandle.Bottom or ZoneDragHandle.BottomRight)
+            b = Math.Clamp(initialRect.Bottom + dyPx, t + minH, workArea.Bottom);
+
+        return new PixelRect(l, t, r, b);
+    }
+
+    /// <summary>
+    /// Converts a physical pixel rectangle on <paramref name="monitor"/> back into
+    /// normalized Percentage or DIP coordinates for CustomZone persistence.
+    /// </summary>
+    public static ZoneCoordinates PixelRectToZoneCoordinates(
+        PixelRect rect,
+        MonitorSnapshot monitor,
+        ZoneUnit unit)
+    {
+        var work = monitor.WorkArea;
+        if (work.IsEmpty)
+            return new ZoneCoordinates(0, 0, unit == ZoneUnit.Percentage ? 50 : 800, unit == ZoneUnit.Percentage ? 50 : 600);
+
+        // Clamp input rectangle inside work area first
+        int l = Math.Clamp(rect.Left, work.Left, work.Right - 1);
+        int t = Math.Clamp(rect.Top, work.Top, work.Bottom - 1);
+        int r = Math.Clamp(rect.Right, l + 1, work.Right);
+        int b = Math.Clamp(rect.Bottom, t + 1, work.Bottom);
+
+        if (unit == ZoneUnit.Percentage)
+        {
+            double x = Math.Round((l - work.Left) * 100.0 / work.Width, 1, MidpointRounding.AwayFromZero);
+            double y = Math.Round((t - work.Top) * 100.0 / work.Height, 1, MidpointRounding.AwayFromZero);
+            double w = Math.Round((r - l) * 100.0 / work.Width, 1, MidpointRounding.AwayFromZero);
+            double h = Math.Round((b - t) * 100.0 / work.Height, 1, MidpointRounding.AwayFromZero);
+
+            w = Math.Clamp(w, 5.0, 100.0);
+            h = Math.Clamp(h, 5.0, 100.0);
+            x = Math.Clamp(x, 0.0, Math.Round(100.0 - w, 1, MidpointRounding.AwayFromZero));
+            y = Math.Clamp(y, 0.0, Math.Round(100.0 - h, 1, MidpointRounding.AwayFromZero));
+
+            return new ZoneCoordinates(x, y, w, h);
+        }
+        else
+        {
+            double sx = monitor.ScaleX > 0 ? monitor.ScaleX : 1.0;
+            double sy = monitor.ScaleY > 0 ? monitor.ScaleY : 1.0;
+
+            int x = Math.Max(0, RoundAway((l - work.Left) / sx));
+            int y = Math.Max(0, RoundAway((t - work.Top) / sy));
+            int w = Math.Max(MinDipDimension, RoundAway((r - l) / sx));
+            int h = Math.Max(MinDipDimension, RoundAway((b - t) / sy));
+
+            return new ZoneCoordinates(x, y, w, h);
+        }
+    }
+
+    /// <summary>
+    /// Magnetically snaps active edges to monitor split lines (0, 1/4, 1/3, 1/2, 2/3, 3/4, 1)
+    /// and sibling zone boundaries during visual editing.
+    /// </summary>
+    public static PixelRect SnapToMagneticGuides(
+        PixelRect candidate,
+        ZoneDragHandle handle,
+        PixelRect workArea,
+        IReadOnlyList<PixelRect>? siblingZones = null,
+        int thresholdPx = 10)
+    {
+        if (workArea.IsEmpty || thresholdPx <= 0 || handle == ZoneDragHandle.None)
+            return candidate;
+
+        var xGuides = new List<int>(16)
+        {
+            workArea.Left,
+            workArea.Left + RoundAway(workArea.Width * 0.25),
+            workArea.Left + RoundAway(workArea.Width / 3.0),
+            workArea.Left + RoundAway(workArea.Width * 0.5),
+            workArea.Left + RoundAway(workArea.Width * 2.0 / 3.0),
+            workArea.Left + RoundAway(workArea.Width * 0.75),
+            workArea.Right
+        };
+
+        var yGuides = new List<int>(16)
+        {
+            workArea.Top,
+            workArea.Top + RoundAway(workArea.Height * 0.25),
+            workArea.Top + RoundAway(workArea.Height / 3.0),
+            workArea.Top + RoundAway(workArea.Height * 0.5),
+            workArea.Top + RoundAway(workArea.Height * 2.0 / 3.0),
+            workArea.Top + RoundAway(workArea.Height * 0.75),
+            workArea.Bottom
+        };
+
+        if (siblingZones is not null)
+        {
+            foreach (var sib in siblingZones)
+            {
+                xGuides.Add(sib.Left);
+                xGuides.Add(sib.Right);
+                yGuides.Add(sib.Top);
+                yGuides.Add(sib.Bottom);
+            }
+        }
+
+        int l = candidate.Left;
+        int t = candidate.Top;
+        int r = candidate.Right;
+        int b = candidate.Bottom;
+
+        if (handle == ZoneDragHandle.Move)
+        {
+            int w = candidate.Width;
+            int h = candidate.Height;
+
+            if (TrySnapCoord(l, xGuides, thresholdPx, out int snappedL))
+            {
+                l = snappedL;
+                r = l + w;
+            }
+            else if (TrySnapCoord(r, xGuides, thresholdPx, out int snappedR))
+            {
+                r = snappedR;
+                l = r - w;
+            }
+
+            if (TrySnapCoord(t, yGuides, thresholdPx, out int snappedT))
+            {
+                t = snappedT;
+                b = t + h;
+            }
+            else if (TrySnapCoord(b, yGuides, thresholdPx, out int snappedB))
+            {
+                b = snappedB;
+                t = b - h;
+            }
+
+            l = Math.Clamp(l, workArea.Left, workArea.Right - w);
+            t = Math.Clamp(t, workArea.Top, workArea.Bottom - h);
+            return new PixelRect(l, t, l + w, t + h);
+        }
+
+        if (handle is ZoneDragHandle.TopLeft or ZoneDragHandle.Left or ZoneDragHandle.BottomLeft &&
+            TrySnapCoord(l, xGuides, thresholdPx, out int nl) && nl < r)
+        {
+            l = nl;
+        }
+        if (handle is ZoneDragHandle.TopRight or ZoneDragHandle.Right or ZoneDragHandle.BottomRight &&
+            TrySnapCoord(r, xGuides, thresholdPx, out int nr) && nr > l)
+        {
+            r = nr;
+        }
+        if (handle is ZoneDragHandle.TopLeft or ZoneDragHandle.Top or ZoneDragHandle.TopRight &&
+            TrySnapCoord(t, yGuides, thresholdPx, out int nt) && nt < b)
+        {
+            t = nt;
+        }
+        if (handle is ZoneDragHandle.BottomLeft or ZoneDragHandle.Bottom or ZoneDragHandle.BottomRight &&
+            TrySnapCoord(b, yGuides, thresholdPx, out int nb) && nb > t)
+        {
+            b = nb;
+        }
+
+        return new PixelRect(l, t, r, b);
+    }
+
+    private static bool TrySnapCoord(int value, List<int> guides, int threshold, out int snapped)
+    {
+        int bestDist = threshold + 1;
+        snapped = value;
+        foreach (int g in guides)
+        {
+            int d = Math.Abs(value - g);
+            if (d < bestDist)
+            {
+                bestDist = d;
+                snapped = g;
+            }
+        }
+        return bestDist <= threshold;
     }
 }

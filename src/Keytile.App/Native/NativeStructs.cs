@@ -202,6 +202,7 @@ internal static class NativeConstants
     public const uint SWP_SHOWWINDOW = 0x0040;
     public const uint SWP_HIDEWINDOW = 0x0080;
     public static readonly nint HWND_TOPMOST = new(-1);
+    public static readonly nint HWND_NOTOPMOST = new(-2);
 
     // GetAncestor
     public const uint GA_ROOT = 2;

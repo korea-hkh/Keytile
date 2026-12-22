@@ -77,6 +77,46 @@ public sealed class SnapOverlayManager : ISnapOverlayController, IDisposable
         targetWin.ShowZones(state.Monitor, state.Zones, state.HighlightedZone?.Id);
     }
 
+    /// <summary>
+    /// Shows a live dimmed spotlight cutout on <paramref name="monitor"/> while dragging/resizing inside preview.
+    /// Keeps <paramref name="mainWindowHwnd"/> bright on top when both are on the same monitor.
+    /// </summary>
+    public void ShowSpotlight(
+        MonitorSnapshot monitor,
+        CustomZone zone,
+        PixelRect zoneRect,
+        nint mainWindowHwnd)
+    {
+        if (_disposed) return;
+
+        nint targetHandle = monitor.Handle;
+        if (_activeMonitorHandle != 0 && _activeMonitorHandle != targetHandle)
+        {
+            if (_windowsByMonitor.TryGetValue(_activeMonitorHandle, out var prevWin))
+                prevWin.HideAndShrink();
+        }
+
+        if (!_windowsByMonitor.TryGetValue(targetHandle, out var targetWin))
+        {
+            targetWin = new SnapOverlayWindow();
+            targetWin.PreWarm();
+            _windowsByMonitor[targetHandle] = targetWin;
+        }
+
+        // Only demote beneath MainWindow when MainWindow actually sits on the same monitor;
+        // on a secondary monitor, topmost spotlight shows clearly above other apps.
+        nint insertAfter = 0;
+        if (mainWindowHwnd != 0)
+        {
+            var mainMon = _monitors.FromWindow(mainWindowHwnd);
+            if (mainMon is not null && mainMon.Handle == targetHandle)
+                insertAfter = mainWindowHwnd;
+        }
+
+        _activeMonitorHandle = targetHandle;
+        targetWin.ShowSpotlight(monitor, zone, zoneRect, insertAfter);
+    }
+
     public void HideAll()
     {
         _activeMonitorHandle = 0;

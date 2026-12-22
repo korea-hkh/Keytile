@@ -31,7 +31,7 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="Keytile" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" />
-                    <TextBlock Text="v1.0" FontSize="12" Foreground="{StaticResource Ink48Brush}" Margin="5,1,0,0" />
+                    <TextBlock Text="v1.1" FontSize="12" Foreground="{StaticResource Ink48Brush}" Margin="5,1,0,0" />
                 </StackPanel>
                 <Border x:Name="ModeBadge"
                         Grid.Column="1"

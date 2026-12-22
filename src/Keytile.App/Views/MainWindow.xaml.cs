@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using Keytile.App.Controls;
@@ -25,6 +26,15 @@ public partial class MainWindow : Window
     private Point _dragStartPoint;
     private string? _dragCandidateZoneId;
 
+    // Interactive preview drag & 8-handle resize + live spotlight state (v1.1)
+    private const double PreviewHandleSize = 8.0;
+    private const double PreviewHandleHitRadius = 7.0;
+    private ZoneDragHandle _previewDragHandle = ZoneDragHandle.None;
+    private Point _previewDragStartCanvasPt;
+    private PixelRect _previewDragInitialPxRect;
+    private ZoneCoordinates _previewDragInitialCoords;
+    private bool _previewDragMutated;
+
     public MainWindow(AppController controller)
     {
         InitializeComponent();
@@ -34,6 +44,7 @@ public partial class MainWindow : Window
         _controller.ConfigSaved += OnConfigSaved;
         _controller.HotkeyService.RegistrationsUpdated += RefreshHotkeyConflictStates;
         Closed += OnWindowClosed;
+        Deactivated += (_, _) => EndPreviewDrag(commit: true);
         StateChanged += OnWindowStateChanged;
 
         ZoneHotkeyRecorder.CustomValidator = (candidate, win) =>
@@ -804,6 +815,29 @@ public partial class MainWindow : Window
         Canvas.SetLeft(border, rx);
         Canvas.SetTop(border, ry);
         ZonePreviewCanvas.Children.Add(border);
+
+        // v1.1: Render 8 crisp resize handles on the selected zone inside preview
+        if (isSelected)
+        {
+            var zoneDipRect = new Rect(rx, ry, rw, rh);
+            var primaryBrush = (Brush)FindResource("PrimaryBrush");
+            foreach (var (handle, pt) in GetPreviewHandlePoints(zoneDipRect))
+            {
+                var dot = new Border
+                {
+                    Width = PreviewHandleSize,
+                    Height = PreviewHandleSize,
+                    CornerRadius = new CornerRadius(2.5),
+                    Background = Brushes.White,
+                    BorderBrush = primaryBrush,
+                    BorderThickness = new Thickness(1.5),
+                    IsHitTestVisible = false
+                };
+                Canvas.SetLeft(dot, pt.X - PreviewHandleSize / 2.0);
+                Canvas.SetTop(dot, pt.Y - PreviewHandleSize / 2.0);
+                ZonePreviewCanvas.Children.Add(dot);
+            }
+        }
     }
 
     private void OnPreviewCanvasMouseDown(object sender, MouseButtonEventArgs e)
@@ -815,10 +849,27 @@ public partial class MainWindow : Window
 
         var monitor = GetSelectedPreviewMonitor();
         var work = monitor.WorkArea;
+        if (work.IsEmpty) return;
+
+        // 1. Check 8 resize handles on the currently selected zone first
+        var currentSel = GetSelectedZone();
+        if (currentSel is not null)
+        {
+            var selRect = LayoutMath.ComputeCustomZoneRect(monitor, currentSel).Rect;
+            var selDip = PixelToPreviewCanvasRect(selRect, work, cw, ch);
+            var handle = HitTestPreviewHandle(pos, selDip);
+            if (handle != ZoneDragHandle.None)
+            {
+                StartPreviewDrag(currentSel, selRect, handle, pos, monitor);
+                e.Handled = true;
+                return;
+            }
+        }
+
+        // 2. Hit-test zones at cursor (inner-protection + Order priority)
         int px = work.Left + LayoutMath.RoundAway(pos.X * work.Width / cw);
         int py = work.Top + LayoutMath.RoundAway(pos.Y * work.Height / ch);
 
-        // Use same nested-inner + Order priority rule to pick clicked zone cleanly
         var allZones = _controller.ConfigService.Current.CustomZones;
         var candidates = allZones
             .Select(z => (Zone: z, Rect: LayoutMath.ComputeCustomZoneRect(monitor, z).Rect))
@@ -827,17 +878,319 @@ public partial class MainWindow : Window
 
         if (candidates.Count == 0) return;
 
-        // Apply inner-protection + Order priority even for zones with EnableDragSnap == false
         var inner = candidates
             .Where(c => !candidates.Any(other => other.Zone.Id != c.Zone.Id && c.Rect.StrictlyContains(other.Rect)))
             .ToList();
         var pool = inner.Count > 0 ? inner : candidates;
-        var picked = pool.OrderBy(p => p.Zone.Order).First().Zone;
+        var picked = pool.OrderBy(p => p.Zone.Order).First();
 
-        if (!string.Equals(_selectedZoneId, picked.Id, StringComparison.Ordinal))
+        if (!string.Equals(_selectedZoneId, picked.Zone.Id, StringComparison.Ordinal))
         {
-            _selectedZoneId = picked.Id;
+            _selectedZoneId = picked.Zone.Id;
             SyncAllUiFromState();
+        }
+
+        // Immediately start move drag + live spotlight on the selected zone
+        StartPreviewDrag(picked.Zone, picked.Rect, ZoneDragHandle.Move, pos, monitor);
+        e.Handled = true;
+    }
+
+    private void OnPreviewCanvasMouseMove(object sender, MouseEventArgs e)
+    {
+        var pos = e.GetPosition(ZonePreviewCanvas);
+        double cw = ZonePreviewCanvas.ActualWidth;
+        double ch = ZonePreviewCanvas.ActualHeight;
+        if (cw <= 0 || ch <= 0 || _monitors.Count == 0) return;
+
+        var monitor = GetSelectedPreviewMonitor();
+        var work = monitor.WorkArea;
+        if (work.IsEmpty) return;
+
+        if (_previewDragHandle == ZoneDragHandle.None)
+        {
+            UpdatePreviewHoverCursor(pos, monitor, cw, ch);
+            return;
+        }
+
+        var zone = GetSelectedZone();
+        if (zone is null)
+        {
+            EndPreviewDrag(commit: false);
+            return;
+        }
+
+        int dxPx = LayoutMath.RoundAway((pos.X - _previewDragStartCanvasPt.X) * work.Width / cw);
+        int dyPx = LayoutMath.RoundAway((pos.Y - _previewDragStartCanvasPt.Y) * work.Height / ch);
+
+        if (!_previewDragMutated && Math.Abs(dxPx) < 2 && Math.Abs(dyPx) < 2)
+            return;
+
+        _previewDragMutated = true;
+
+        var updatedPx = LayoutMath.ApplyInteractiveDrag(
+            _previewDragInitialPxRect,
+            _previewDragHandle,
+            dxPx,
+            dyPx,
+            work,
+            monitor.ScaleX,
+            monitor.ScaleY,
+            zone.Unit);
+
+        // Hold Shift inside miniature preview for magnetic snapping to 1/4, 1/3, 1/2 & sibling edges
+        if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+        {
+            var siblings = _controller.ConfigService.Current.CustomZones
+                .Where(z => z.Id != zone.Id)
+                .Select(z => LayoutMath.ComputeCustomZoneRect(monitor, z).Rect)
+                .ToList();
+            updatedPx = LayoutMath.SnapToMagneticGuides(updatedPx, _previewDragHandle, work, siblings, thresholdPx: 20);
+        }
+
+        var coords = LayoutMath.PixelRectToZoneCoordinates(updatedPx, monitor, zone.Unit);
+        zone.X = coords.X;
+        zone.Y = coords.Y;
+        zone.Width = coords.Width;
+        zone.Height = coords.Height;
+
+        _suppressUiEvents = true;
+        ZoneXBox.Text = FormatNumeric(zone.X);
+        ZoneYBox.Text = FormatNumeric(zone.Y);
+        ZoneWBox.Text = FormatNumeric(zone.Width);
+        ZoneHBox.Text = FormatNumeric(zone.Height);
+        _suppressUiEvents = false;
+
+        RenderZonePreview();
+
+        // Real-screen spotlight cutout right behind MainWindow!
+        var liveRect = LayoutMath.ComputeCustomZoneRect(monitor, zone).Rect;
+        nint mainHwnd = new WindowInteropHelper(this).Handle;
+        _controller.OverlayManager.ShowSpotlight(monitor, zone, liveRect, mainHwnd);
+    }
+
+    private void OnPreviewCanvasMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_previewDragHandle != ZoneDragHandle.None)
+        {
+            EndPreviewDrag(commit: true);
+            e.Handled = true;
+        }
+    }
+
+    private void OnPreviewCanvasLostMouseCapture(object sender, MouseEventArgs e)
+    {
+        if (_previewDragHandle != ZoneDragHandle.None)
+            EndPreviewDrag(commit: true);
+    }
+
+    private void StartPreviewDrag(
+        CustomZone zone,
+        PixelRect initialRect,
+        ZoneDragHandle handle,
+        Point startCanvasPt,
+        MonitorSnapshot monitor)
+    {
+        _previewDragHandle = handle;
+        _previewDragStartCanvasPt = startCanvasPt;
+        _previewDragInitialPxRect = initialRect;
+        _previewDragInitialCoords = new ZoneCoordinates(zone.X, zone.Y, zone.Width, zone.Height);
+        _previewDragMutated = false;
+
+        ZonePreviewCanvas.CaptureMouse();
+
+        // Show live spotlight immediately on press so user sees exact screen coverage right away
+        nint mainHwnd = new WindowInteropHelper(this).Handle;
+        _controller.OverlayManager.ShowSpotlight(monitor, zone, initialRect, mainHwnd);
+    }
+
+    private void EndPreviewDrag(bool commit)
+    {
+        if (_previewDragHandle == ZoneDragHandle.None)
+            return;
+
+        _previewDragHandle = ZoneDragHandle.None;
+        if (ZonePreviewCanvas.IsMouseCaptured)
+            ZonePreviewCanvas.ReleaseMouseCapture();
+
+        // Immediately hide & shrink spotlight overlay back to 1x1
+        _controller.OverlayManager.HideAll();
+
+        var zone = GetSelectedZone();
+        if (zone is not null && _previewDragMutated)
+        {
+            if (!commit)
+            {
+                zone.X = _previewDragInitialCoords.X;
+                zone.Y = _previewDragInitialCoords.Y;
+                zone.Width = _previewDragInitialCoords.Width;
+                zone.Height = _previewDragInitialCoords.Height;
+                SyncAllUiFromState();
+            }
+            else
+            {
+                SaveStatusText.Text = "저장 중...";
+                _controller.ConfigService.RequestSave();
+                RebuildSavedZonesList();
+                RenderZonePreview();
+            }
+        }
+
+        _previewDragMutated = false;
+    }
+
+    private void UpdatePreviewHoverCursor(Point pos, MonitorSnapshot monitor, double cw, double ch)
+    {
+        var currentSel = GetSelectedZone();
+        if (currentSel is not null)
+        {
+            var selRect = LayoutMath.ComputeCustomZoneRect(monitor, currentSel).Rect;
+            var selDip = PixelToPreviewCanvasRect(selRect, monitor.WorkArea, cw, ch);
+            var h = HitTestPreviewHandle(pos, selDip);
+            if (h != ZoneDragHandle.None)
+            {
+                ZonePreviewCanvas.Cursor = h switch
+                {
+                    ZoneDragHandle.TopLeft or ZoneDragHandle.BottomRight => Cursors.SizeNWSE,
+                    ZoneDragHandle.TopRight or ZoneDragHandle.BottomLeft => Cursors.SizeNESW,
+                    ZoneDragHandle.Top or ZoneDragHandle.Bottom => Cursors.SizeNS,
+                    ZoneDragHandle.Left or ZoneDragHandle.Right => Cursors.SizeWE,
+                    _ => Cursors.SizeAll
+                };
+                return;
+            }
+            if (selDip.Contains(pos))
+            {
+                ZonePreviewCanvas.Cursor = Cursors.SizeAll;
+                return;
+            }
+        }
+
+        ZonePreviewCanvas.Cursor = Cursors.Arrow;
+    }
+
+    private static Rect PixelToPreviewCanvasRect(PixelRect rect, PixelRect work, double cw, double ch) =>
+        new(
+            (rect.Left - work.Left) * cw / work.Width,
+            (rect.Top - work.Top) * ch / work.Height,
+            Math.Max(14, rect.Width * cw / work.Width),
+            Math.Max(14, rect.Height * ch / work.Height));
+
+    private static (ZoneDragHandle Handle, Point Center)[] GetPreviewHandlePoints(Rect r) =>
+    [
+        (ZoneDragHandle.TopLeft, new Point(r.Left, r.Top)),
+        (ZoneDragHandle.Top, new Point(r.Left + r.Width / 2.0, r.Top)),
+        (ZoneDragHandle.TopRight, new Point(r.Right, r.Top)),
+        (ZoneDragHandle.Right, new Point(r.Right, r.Top + r.Height / 2.0)),
+        (ZoneDragHandle.BottomRight, new Point(r.Right, r.Bottom)),
+        (ZoneDragHandle.Bottom, new Point(r.Left + r.Width / 2.0, r.Bottom)),
+        (ZoneDragHandle.BottomLeft, new Point(r.Left, r.Bottom)),
+        (ZoneDragHandle.Left, new Point(r.Left, r.Top + r.Height / 2.0))
+    ];
+
+    private static ZoneDragHandle HitTestPreviewHandle(Point pos, Rect zoneDipRect)
+    {
+        foreach (var (handle, pt) in GetPreviewHandlePoints(zoneDipRect))
+        {
+            if (Math.Abs(pos.X - pt.X) <= PreviewHandleHitRadius &&
+                Math.Abs(pos.Y - pt.Y) <= PreviewHandleHitRadius)
+            {
+                return handle;
+            }
+        }
+        return ZoneDragHandle.None;
+    }
+
+    private void OnCaptureWindowClick(object sender, RoutedEventArgs e)
+    {
+        var openWindows = _controller.WindowCapture.GetCapturableWindows();
+        var menu = new ContextMenu
+        {
+            PlacementTarget = CaptureWindowButton,
+            Placement = PlacementMode.Bottom
+        };
+
+        if (openWindows.Count == 0)
+        {
+            menu.Items.Add(new MenuItem { Header = "캡처할 수 있는 열린 외부 창이 없습니다", IsEnabled = false });
+        }
+        else
+        {
+            foreach (var winInfo in openWindows)
+            {
+                var item = new MenuItem { Header = winInfo.MenuLabel };
+                var captured = winInfo;
+                item.Click += (_, _) => ApplyCapturedWindow(captured);
+                menu.Items.Add(item);
+            }
+        }
+
+        menu.IsOpen = true;
+    }
+
+    private void ApplyCapturedWindow(CapturedWindowInfo info)
+    {
+        var preferredUnit = GetSelectedZone()?.Unit ?? ZoneUnit.Percentage;
+        var zones = _controller.ConfigService.Current.CustomZones;
+        var newZone = WindowCaptureService.CreateZoneFromWindow(info, preferredUnit, zones.Count);
+        zones.Add(newZone);
+        _selectedZoneId = newZone.Id;
+
+        // Switch preview monitor dropdown to the captured window's monitor if found
+        int monIdx = -1;
+        for (int i = 0; i < _monitors.Count; i++)
+        {
+            if (_monitors[i].Handle == info.Monitor.Handle)
+            {
+                monIdx = i;
+                break;
+            }
+        }
+        if (monIdx >= 0)
+        {
+            _suppressUiEvents = true;
+            PreviewMonitorCombo.SelectedIndex = monIdx;
+            _suppressUiEvents = false;
+        }
+
+        SaveStatusText.Text = "저장 중...";
+        _controller.NotifyConfigMutated(reconcileHotkeys: false);
+        ShowBanner(ZonesFeedbackBanner, ZonesFeedbackText,
+            $"'{newZone.Name}'을(를) 현재 창 크기({info.VisibleBounds.Width}×{info.VisibleBounds.Height} px)로 캡처했습니다.",
+            isError: false);
+    }
+
+    private void OnOpenVisualEditorClick(object sender, RoutedEventArgs e)
+    {
+        EndPreviewDrag(commit: true);
+
+        var targetMonitor = GetSelectedPreviewMonitor();
+        var preferredUnit = GetSelectedZone()?.Unit ?? ZoneUnit.Percentage;
+        var editor = new VisualZoneEditorWindow(
+            targetMonitor,
+            _controller.ConfigService.Current.CustomZones,
+            _selectedZoneId,
+            preferredUnit);
+
+        // Temporarily hide MainWindow so user has a completely unobstructed view of the real desktop
+        Hide();
+        bool? applied;
+        try
+        {
+            applied = editor.ShowDialog();
+        }
+        finally
+        {
+            Show();
+            Activate();
+        }
+
+        if (applied == true)
+        {
+            _controller.ConfigService.Current.CustomZones = editor.EditedZones.ToList();
+            _selectedZoneId = editor.SelectedZoneId;
+            SaveStatusText.Text = "저장 중...";
+            _controller.NotifyConfigMutated(reconcileHotkeys: true);
+            ShowBanner(ZonesFeedbackBanner, ZonesFeedbackText, "화면 비주얼 편집 결과를 적용했습니다.", isError: false);
         }
     }
 
@@ -1104,6 +1457,13 @@ public partial class MainWindow : Window
 
     private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && _previewDragHandle != ZoneDragHandle.None)
+        {
+            e.Handled = true;
+            EndPreviewDrag(commit: false);
+            return;
+        }
+
         if (e.Key != Key.Delete || NavZones.IsChecked != true)
             return;
 
@@ -1141,6 +1501,8 @@ public partial class MainWindow : Window
 
     private void OnWindowClosed(object? sender, EventArgs e)
     {
+        EndPreviewDrag(commit: true);
+        _controller.OverlayManager.HideAll();
         _controller.StateChanged -= OnControllerStateChanged;
         _controller.ConfigSaved -= OnConfigSaved;
         _controller.HotkeyService.RegistrationsUpdated -= RefreshHotkeyConflictStates;

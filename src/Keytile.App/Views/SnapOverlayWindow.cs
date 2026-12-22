@@ -21,9 +21,10 @@ internal sealed class SnapOverlayCanvas : FrameworkElement
     private static readonly SolidColorBrush HoverFillBrush = CreateFrozenBrush(Color.FromArgb(0x2B, 0x00, 0x66, 0xCC));
     private static readonly SolidColorBrush PillBgBrush = CreateFrozenBrush(Color.FromArgb(0xE8, 0x1D, 0x1D, 0x1F));
     private static readonly SolidColorBrush HoverPillBgBrush = CreateFrozenBrush(Color.FromArgb(0xF2, 0x00, 0x66, 0xCC));
-    private static readonly SolidColorBrush DimBackdropBrush = CreateFrozenBrush(Color.FromArgb(0x88, 0x00, 0x00, 0x00));
+    private static readonly SolidColorBrush DimBackdropBrush = CreateFrozenBrush(Color.FromArgb(0x8A, 0x0F, 0x17, 0x2A));
     private static readonly Pen IdlePen = CreateFrozenPen(Color.FromArgb(0x90, 0x00, 0x66, 0xCC), 1.5, dashed: true);
     private static readonly Pen HoverPen = CreateFrozenPen(Color.FromRgb(0x00, 0x66, 0xCC), 2.5, dashed: false);
+    private static readonly Pen SpotlightInnerPen = CreateFrozenPen(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF), 1.0, dashed: false);
     private static readonly Typeface LabelTypeface = new(new FontFamily("Segoe UI Variable Text, Segoe UI, Malgun Gothic"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
 
     private MonitorSnapshot? _monitor;
@@ -86,12 +87,50 @@ internal sealed class SnapOverlayCanvas : FrameworkElement
             {
                 var fullRect = new Rect(0, 0, work.Width / scaleX, work.Height / scaleY);
                 var cutout = ToDipRect(target.Rect, work, scaleX, scaleY);
+                var drawCutout = new Rect(
+                    Math.Max(1, cutout.X),
+                    Math.Max(1, cutout.Y),
+                    Math.Max(4, cutout.Width - 2),
+                    Math.Max(4, cutout.Height - 2));
+
                 var combined = new CombinedGeometry(
                     GeometryCombineMode.Exclude,
                     new RectangleGeometry(fullRect),
-                    new RectangleGeometry(cutout, 10, 10));
+                    new RectangleGeometry(drawCutout, 10, 10));
                 dc.DrawGeometry(DimBackdropBrush, null, combined);
-                dc.DrawRoundedRectangle(null, HoverPen, cutout, 10, 10);
+
+                // Crisp double border: white inner edge + #0066CC outer ring
+                if (drawCutout.Width > 8 && drawCutout.Height > 8)
+                {
+                    var inner = new Rect(drawCutout.X + 1.5, drawCutout.Y + 1.5, drawCutout.Width - 3, drawCutout.Height - 3);
+                    dc.DrawRoundedRectangle(null, SpotlightInnerPen, inner, 8.5, 8.5);
+                }
+                dc.DrawRoundedRectangle(null, HoverPen, drawCutout, 10, 10);
+
+                // Floating size & name pill label
+                string pillText = $"#{target.Zone.Order + 1} {target.Zone.Name}  ·  {target.Rect.Width}×{target.Rect.Height} px";
+                var formatted = new FormattedText(
+                    pillText,
+                    CultureInfo.CurrentUICulture,
+                    FlowDirection.LeftToRight,
+                    LabelTypeface,
+                    13.0,
+                    Brushes.White,
+                    dpi);
+
+                double pillW = Math.Min(fullRect.Width - 24, formatted.Width + 22);
+                double pillH = formatted.Height + 10;
+                double pillX = Math.Clamp(
+                    drawCutout.X + (drawCutout.Width - pillW) / 2.0,
+                    12,
+                    Math.Max(12, fullRect.Width - pillW - 12));
+                double pillY = drawCutout.Y >= pillH + 14
+                    ? drawCutout.Y - pillH - 8
+                    : drawCutout.Y + 12;
+
+                var pillRect = new Rect(pillX, pillY, pillW, pillH);
+                dc.DrawRoundedRectangle(HoverPillBgBrush, null, pillRect, pillH / 2.0, pillH / 2.0);
+                dc.DrawText(formatted, new Point(pillX + (pillW - formatted.Width) / 2.0, pillY + 5));
                 return;
             }
         }
@@ -207,6 +246,7 @@ public sealed class SnapOverlayWindow : Window
     private readonly SnapOverlayCanvas _canvas = new();
     private nint _hwnd;
     private bool _isExpanded;
+    private bool _isInSpotlightBand;
     private PixelRect _lastBounds;
 
     public SnapOverlayWindow()
@@ -256,10 +296,12 @@ public sealed class SnapOverlayWindow : Window
         var work = monitor.WorkArea;
         _canvas.UpdateScene(monitor, zones, highlightedZoneId, mode);
 
-        if (!_isExpanded || _lastBounds != work)
+        if (!_isExpanded || _lastBounds != work || _isInSpotlightBand)
         {
             _lastBounds = work;
             _isExpanded = true;
+            _isInSpotlightBand = false;
+            Topmost = true;
             Width = work.Width / monitor.ScaleX;
             Height = work.Height / monitor.ScaleY;
             NativeMethods.SetWindowPos(
@@ -277,10 +319,85 @@ public sealed class SnapOverlayWindow : Window
         }
     }
 
+    /// <summary>
+    /// Displays the real-screen spotlight cutout (dimmed monitor with bright cutout on zoneRect).
+    /// When <paramref name="insertAfterHwnd"/> is provided (MainWindow on same monitor),
+    /// demotes overlay from topmost band and places it directly below MainWindow so MainWindow stays bright.
+    /// </summary>
+    public void ShowSpotlight(
+        MonitorSnapshot monitor,
+        CustomZone zone,
+        PixelRect zoneRect,
+        nint insertAfterHwnd)
+    {
+        if (_hwnd == 0)
+            PreWarm();
+
+        var work = monitor.WorkArea;
+        _canvas.UpdateScene(monitor, [(zone, zoneRect)], zone.Id, SnapOverlayRenderMode.SpotlightCutout);
+
+        bool placeBelowOwner = insertAfterHwnd != 0;
+        if (!_isExpanded || _lastBounds != work || _isInSpotlightBand != placeBelowOwner)
+        {
+            _lastBounds = work;
+            _isExpanded = true;
+            _isInSpotlightBand = placeBelowOwner;
+            Width = work.Width / monitor.ScaleX;
+            Height = work.Height / monitor.ScaleY;
+
+            if (placeBelowOwner)
+            {
+                // Must leave topmost band before SetWindowPos can place overlay beneath a non-topmost MainWindow
+                Topmost = false;
+                NativeMethods.SetWindowPos(
+                    _hwnd,
+                    NativeConstants.HWND_NOTOPMOST,
+                    work.Left,
+                    work.Top,
+                    work.Width,
+                    work.Height,
+                    NativeConstants.SWP_NOACTIVATE | NativeConstants.SWP_SHOWWINDOW);
+                NativeMethods.SetWindowPos(
+                    _hwnd,
+                    insertAfterHwnd,
+                    0,
+                    0,
+                    0,
+                    0,
+                    NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOACTIVATE);
+            }
+            else
+            {
+                Topmost = true;
+                NativeMethods.SetWindowPos(
+                    _hwnd,
+                    NativeConstants.HWND_TOPMOST,
+                    work.Left,
+                    work.Top,
+                    work.Width,
+                    work.Height,
+                    NativeConstants.SWP_NOACTIVATE | NativeConstants.SWP_SHOWWINDOW);
+            }
+        }
+        else if (placeBelowOwner)
+        {
+            // Keep spotlight cleanly beneath MainWindow while dragging
+            NativeMethods.SetWindowPos(
+                _hwnd,
+                insertAfterHwnd,
+                0,
+                0,
+                0,
+                0,
+                NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOACTIVATE);
+        }
+    }
+
     public void HideAndShrink()
     {
         _canvas.ClearScene();
         _isExpanded = false;
+        _isInSpotlightBand = false;
         _lastBounds = PixelRect.Empty;
 
         Width = 1;
@@ -294,12 +411,13 @@ public sealed class SnapOverlayWindow : Window
             // Shrink immediately back to 1x1 so WPF releases the full-monitor AllowsTransparency backbuffer
             NativeMethods.SetWindowPos(
                 _hwnd,
-                0,
+                NativeConstants.HWND_TOPMOST,
                 -32000,
                 -32000,
                 1,
                 1,
-                NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE | NativeConstants.SWP_HIDEWINDOW);
+                NativeConstants.SWP_NOACTIVATE | NativeConstants.SWP_HIDEWINDOW);
+            Topmost = true;
         }
         else
         {
