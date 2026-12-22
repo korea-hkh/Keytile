@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     private readonly AppController _controller;
     private readonly Dictionary<SplitPresetId, HotkeyRecorderControl> _splitRecorders = [];
     private readonly Dictionary<UtilityActionId, HotkeyRecorderControl> _utilityRecorders = [];
+    private readonly Dictionary<string, (string DisplayName, ImageSource? Icon)> _excludedChipMetaCache = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyList<MonitorSnapshot> _monitors = [];
     private string? _selectedZoneId;
     private bool _suppressUiEvents;
@@ -180,20 +181,24 @@ public partial class MainWindow : Window
             LoadSelectedZoneIntoEditor();
             RenderZonePreview();
 
-            // Tab 3: Snap UX options
-            SnapUxOptionsPanel.IsEnabled = cfg.General.EnableShiftDragSnapBeta;
+            // Tab 3: Snap UX options (auto-collapse when Snap toggle is OFF!)
+            SnapUxOptionsPanel.Visibility = cfg.General.EnableShiftDragSnapBeta
+                ? Visibility.Visible
+                : Visibility.Collapsed;
             SnapModeHoldRadio.IsChecked = cfg.General.SnapMode == SnapActivationMode.HoldShift;
             SnapModeToggleRadio.IsChecked = cfg.General.SnapMode == SnapActivationMode.ToggleShiftTap;
             SnapNearestCheck.IsChecked = cfg.General.SnapToNearestZone;
             SnapMergeCheck.IsChecked = cfg.General.EnableAdjacentZoneMerge;
 
-            // Tab 3: Theme, Gap/Margin, OSD, Excluded Apps
+            // Tab 3: Theme, Gap/Margin Sliders, OSD, Excluded Apps
             ThemeSystemRadio.IsChecked = cfg.General.Theme == ThemePreference.System;
             ThemeLightRadio.IsChecked = cfg.General.Theme == ThemePreference.Light;
             ThemeDarkRadio.IsChecked = cfg.General.Theme == ThemePreference.Dark;
 
-            WindowGapBox.Text = cfg.General.WindowGapPx.ToString(CultureInfo.InvariantCulture);
-            ScreenMarginBox.Text = cfg.General.ScreenMarginPx.ToString(CultureInfo.InvariantCulture);
+            WindowGapSlider.Value = cfg.General.WindowGapPx;
+            WindowGapValueText.Text = $"{cfg.General.WindowGapPx} px";
+            ScreenMarginSlider.Value = cfg.General.ScreenMarginPx;
+            ScreenMarginValueText.Text = $"{cfg.General.ScreenMarginPx} px";
             OsdToastToggle.IsChecked = cfg.General.EnableOsdToast;
             RebuildExcludedAppChips();
 
@@ -349,9 +354,16 @@ public partial class MainWindow : Window
             };
 
             var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            // v1.2.1: Matching 30x20 mini schematic icon for visual harmony with the 13 split cards
+            var icon = CreateMiniUtilitySchematic(util.Id);
+            icon.Margin = new Thickness(0, 0, 10, 0);
+            Grid.SetColumn(icon, 0);
+            row.Children.Add(icon);
 
             var label = new TextBlock
             {
@@ -362,7 +374,7 @@ public partial class MainWindow : Window
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
             label.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
-            Grid.SetColumn(label, 0);
+            Grid.SetColumn(label, 1);
             row.Children.Add(label);
 
             var recorder = new HotkeyRecorderControl
@@ -380,7 +392,7 @@ public partial class MainWindow : Window
             recorder.HotkeyChanged += binding => OnUtilityHotkeyChanged(actionId, binding);
             recorder.ValidationFeedback += OnSplitValidationFeedback;
             _utilityRecorders[util.Id] = recorder;
-            Grid.SetColumn(recorder, 1);
+            Grid.SetColumn(recorder, 2);
             row.Children.Add(recorder);
 
             var clearBtn = new Button
@@ -390,12 +402,99 @@ public partial class MainWindow : Window
                 ToolTip = "단축키 해제"
             };
             clearBtn.Click += (_, _) => OnUtilityHotkeyChanged(actionId, null);
-            Grid.SetColumn(clearBtn, 2);
+            Grid.SetColumn(clearBtn, 3);
             row.Children.Add(clearBtn);
 
             card.Child = row;
             UtilityActionsGrid.Children.Add(card);
         }
+    }
+
+    private FrameworkElement CreateMiniUtilitySchematic(UtilityActionId actionId)
+    {
+        const double w = 30;
+        const double h = 20;
+
+        var outer = new Border
+        {
+            Width = w,
+            Height = h,
+            CornerRadius = new CornerRadius(3.5),
+            BorderThickness = new Thickness(1),
+            ClipToBounds = true,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        outer.SetResourceReference(Border.BackgroundProperty, "ParchmentBrush");
+        outer.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
+
+        var canvas = new Canvas { Width = w - 2, Height = h - 2 };
+        double cw = w - 2;
+        double ch = h - 2;
+
+        switch (actionId)
+        {
+            case UtilityActionId.MaximizeToggle:
+            {
+                var box = new Rectangle { Width = cw - 4, Height = ch - 4, RadiusX = 1.5, RadiusY = 1.5 };
+                box.SetResourceReference(Shape.FillProperty, "PrimaryBrush");
+                Canvas.SetLeft(box, 2);
+                Canvas.SetTop(box, 2);
+                canvas.Children.Add(box);
+                break;
+            }
+            case UtilityActionId.CenterWindow:
+            {
+                var box = new Rectangle { Width = cw * 0.52, Height = ch * 0.56, RadiusX = 1.5, RadiusY = 1.5 };
+                box.SetResourceReference(Shape.FillProperty, "PrimaryBrush");
+                Canvas.SetLeft(box, (cw - box.Width) / 2.0);
+                Canvas.SetTop(box, (ch - box.Height) / 2.0);
+                canvas.Children.Add(box);
+                break;
+            }
+            case UtilityActionId.UndoPlacement:
+            {
+                var path = new Path
+                {
+                    Data = Geometry.Parse("M 10 6 L 6 9.5 L 10 13 M 7 9.5 H 16 C 19.5 9.5 21 11.2 21 13.5 C 21 15 19.8 15.8 18 15.8"),
+                    StrokeThickness = 1.7,
+                    StrokeStartLineCap = PenLineCap.Round,
+                    StrokeEndLineCap = PenLineCap.Round,
+                    StrokeLineJoin = PenLineJoin.Round
+                };
+                path.SetResourceReference(Shape.StrokeProperty, "PrimaryBrush");
+                canvas.Children.Add(path);
+                break;
+            }
+            case UtilityActionId.MoveToPreviousMonitor:
+            case UtilityActionId.MoveToNextMonitor:
+            {
+                bool toRight = actionId == UtilityActionId.MoveToNextMonitor;
+                var leftMon = new Rectangle { Width = 10, Height = 12, RadiusX = 1.2, RadiusY = 1.2 };
+                var rightMon = new Rectangle { Width = 10, Height = 12, RadiusX = 1.2, RadiusY = 1.2 };
+                leftMon.SetResourceReference(Shape.FillProperty, toRight ? "HairlineBrush" : "PrimaryBrush");
+                rightMon.SetResourceReference(Shape.FillProperty, toRight ? "PrimaryBrush" : "HairlineBrush");
+                Canvas.SetLeft(leftMon, 2.5);
+                Canvas.SetTop(leftMon, 3);
+                Canvas.SetLeft(rightMon, 15.5);
+                Canvas.SetTop(rightMon, 3);
+                canvas.Children.Add(leftMon);
+                canvas.Children.Add(rightMon);
+
+                var arrow = new Path
+                {
+                    Data = Geometry.Parse(toRight ? "M 11 9 H 17 M 15 7 L 17 9 L 15 11" : "M 17 9 H 11 M 13 7 L 11 9 L 13 11"),
+                    StrokeThickness = 1.5,
+                    StrokeStartLineCap = PenLineCap.Round,
+                    StrokeEndLineCap = PenLineCap.Round
+                };
+                arrow.SetResourceReference(Shape.StrokeProperty, "InkBrush");
+                canvas.Children.Add(arrow);
+                break;
+            }
+        }
+
+        outer.Child = canvas;
+        return outer;
     }
 
     private FrameworkElement CreateMiniSplitSchematic(SplitPresetDefinition preset)
@@ -1707,22 +1806,26 @@ public partial class MainWindow : Window
         _controller.SetTheme(pref);
     }
 
-    private void OnGapMarginLostFocus(object sender, RoutedEventArgs e)
+    private void OnGapMarginSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (_suppressUiEvents) return;
+        if (_suppressUiEvents || WindowGapValueText is null || ScreenMarginValueText is null)
+            return;
+
+        int gap = Math.Clamp((int)Math.Round(WindowGapSlider.Value), 0, 32);
+        int margin = Math.Clamp((int)Math.Round(ScreenMarginSlider.Value), 0, 32);
+
+        WindowGapValueText.Text = $"{gap} px";
+        ScreenMarginValueText.Text = $"{margin} px";
+
         var gen = _controller.ConfigService.Current.General;
-        if (int.TryParse(WindowGapBox.Text.Trim(), out int gap))
-            gen.WindowGapPx = Math.Clamp(gap, 0, 32);
-        if (int.TryParse(ScreenMarginBox.Text.Trim(), out int margin))
-            gen.ScreenMarginPx = Math.Clamp(margin, 0, 32);
+        if (gen.WindowGapPx == gap && gen.ScreenMarginPx == margin)
+            return;
 
-        _suppressUiEvents = true;
-        WindowGapBox.Text = gen.WindowGapPx.ToString(CultureInfo.InvariantCulture);
-        ScreenMarginBox.Text = gen.ScreenMarginPx.ToString(CultureInfo.InvariantCulture);
-        _suppressUiEvents = false;
-
+        gen.WindowGapPx = gap;
+        gen.ScreenMarginPx = margin;
         SaveStatusText.Text = "저장 중...";
-        _controller.NotifyConfigMutated(reconcileHotkeys: false);
+        _controller.ConfigService.RequestSave();
+        RenderZonePreview();
     }
 
     private void OnOsdToggleClick(object sender, RoutedEventArgs e)
@@ -1748,18 +1851,42 @@ public partial class MainWindow : Window
 
         foreach (string proc in list)
         {
+            var (displayName, appIcon) = GetExcludedChipMetadata(proc);
+
             var chip = new Border
             {
                 CornerRadius = new CornerRadius(6),
                 BorderThickness = new Thickness(1),
-                Padding = new Thickness(8, 3, 5, 3),
-                Margin = new Thickness(0, 0, 6, 6)
+                Padding = new Thickness(7, 3.5, 5, 3.5),
+                Margin = new Thickness(0, 0, 6, 6),
+                ToolTip = $"{proc}.exe"
             };
             chip.SetResourceReference(Border.BackgroundProperty, "ParchmentBrush");
             chip.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
 
-            var row = new StackPanel { Orientation = Orientation.Horizontal };
-            var tb = new TextBlock { Text = proc, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+            var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            if (appIcon is not null)
+            {
+                var img = new Image
+                {
+                    Source = appIcon,
+                    Width = 15,
+                    Height = 15,
+                    Margin = new Thickness(0, 0, 5, 0),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+                row.Children.Add(img);
+            }
+
+            var tb = new TextBlock
+            {
+                Text = displayName,
+                FontSize = 12,
+                VerticalAlignment = VerticalAlignment.Center,
+                MaxWidth = 160,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
             tb.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
             row.Children.Add(tb);
 
@@ -1779,6 +1906,21 @@ public partial class MainWindow : Window
             chip.Child = row;
             ExcludedAppsChipsPanel.Children.Add(chip);
         }
+    }
+
+    private (string DisplayName, ImageSource? Icon) GetExcludedChipMetadata(string proc)
+    {
+        if (_excludedChipMetaCache.TryGetValue(proc, out var cached))
+            return cached;
+
+        var entry = _controller.InstalledAppSearch.FindByProcessName(proc);
+        string displayName = entry is not null && !string.IsNullOrWhiteSpace(entry.DisplayName)
+            ? entry.DisplayName
+            : proc;
+        ImageSource? icon = InstalledAppSearchService.TryExtractAppIcon(entry?.ExecutablePath);
+        var meta = (displayName, icon);
+        _excludedChipMetaCache[proc] = meta;
+        return meta;
     }
 
     private void OnOpenAppPickerClick(object sender, RoutedEventArgs e)

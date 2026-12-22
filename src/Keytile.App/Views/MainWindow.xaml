@@ -70,7 +70,7 @@
                                    Foreground="{DynamicResource InkBrush}"
                                    VerticalAlignment="Center" />
                         <Border Background="{DynamicResource BadgeNeutralBgBrush}" CornerRadius="5" Padding="6,1" Margin="7,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="v1.2" FontSize="12" Foreground="{DynamicResource Ink48Brush}" FontWeight="Medium" />
+                            <TextBlock Text="v1.2.1" FontSize="12" Foreground="{DynamicResource Ink48Brush}" FontWeight="Medium" />
                         </Border>
                     </StackPanel>
 
@@ -795,25 +795,32 @@
                     </Grid>
 
                     <!-- ========================================================= -->
-                    <!-- TAB 3: 일반 설정 (v1.2 — 4 Clean Cards)                    -->
+                    <!-- TAB 3: 일반 설정 (v1.2.1 — Ultra-Clean ? Tooltips & Sliders) -->
                     <!-- ========================================================= -->
                     <ScrollViewer x:Name="GeneralTabView"
                                   Visibility="Collapsed"
                                   VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled"
-                                  Padding="22,18,22,20">
+                                  Padding="22,16,22,18">
                         <StackPanel>
-                            <TextBlock Text="일반 설정"
-                                       FontSize="23"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource InkBrush}" />
-                            <TextBlock Text="스냅 동작, 화면 간격·테마·제외 앱, 실행 권한 및 설정 백업을 관리합니다."
-                                       FontSize="12.5"
-                                       Foreground="{DynamicResource Ink48Brush}"
-                                       Margin="0,5,0,16" />
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,12">
+                                <TextBlock Text="일반 설정"
+                                           FontSize="23"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource InkBrush}"
+                                           VerticalAlignment="Center" />
+                                <Border Style="{StaticResource HelpBadgeStyle}" Margin="8,2,0,0">
+                                    <Border.ToolTip>
+                                        <ToolTip>
+                                            <TextBlock Text="스냅 동작 방식, 앱 테마, 창 간격·화면 여백, 제외 앱 목록, 실행 권한 및 설정 백업을 관리합니다." TextWrapping="Wrap" />
+                                        </ToolTip>
+                                    </Border.ToolTip>
+                                    <TextBlock Text="?" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink48Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </StackPanel>
 
-                            <!-- Card 1: 스냅 기능 (Shift + 드래그) + v1.2 UX 옵션 -->
-                            <Border Style="{StaticResource GroupCardStyle}" Margin="0,0,0,14">
+                            <!-- Card 1: 스냅 기능 (Shift + 드래그) — auto-collapses sub-options when OFF -->
+                            <Border Style="{StaticResource GroupCardStyle}" Padding="13,11" Margin="0,0,0,12">
                                 <StackPanel>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -854,13 +861,13 @@
                                                   Click="OnSnapToggleChanged" />
                                     </Grid>
 
-                                    <!-- v1.2 Snap UX Options (Compact ? tooltips) -->
+                                    <!-- Collapsible Snap UX Sub-Options (hidden when Snap is OFF!) -->
                                     <Border x:Name="SnapUxOptionsPanel"
                                             Style="{StaticResource WhiteCardStyle}"
                                             Margin="0,10,0,0"
                                             Padding="12,9">
                                         <StackPanel>
-                                            <Grid Margin="0,0,0,9">
+                                            <Grid Margin="0,0,0,8">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />
@@ -902,38 +909,35 @@
                                                 </Border>
                                             </Grid>
 
-                                            <Border Height="1" Background="{DynamicResource DividerSoftBrush}" Margin="0,0,0,9" />
+                                            <Border Height="1" Background="{DynamicResource DividerSoftBrush}" Margin="0,0,0,8" />
 
-                                            <CheckBox x:Name="SnapNearestCheck"
-                                                      Margin="0,0,0,8"
-                                                      VerticalContentAlignment="Top"
-                                                      Click="OnSnapUxOptionChanged">
-                                                <StackPanel Margin="3,-2,0,0">
-                                                    <TextBlock Text="영역 바깥에 놓아도 가까운 곳에 자동 맞추기"
-                                                               FontSize="12.5"
-                                                               FontWeight="Medium"
-                                                               Foreground="{DynamicResource InkBrush}" />
-                                                    <TextBlock Text="지정 영역이 없는 빈 화면에서 마우스를 놓으면 가장 가까운 영역으로 자동 배치합니다."
-                                                               FontSize="11.5"
-                                                               Foreground="{DynamicResource Ink48Brush}"
-                                                               TextWrapping="Wrap" />
-                                                </StackPanel>
-                                            </CheckBox>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                                <CheckBox x:Name="SnapNearestCheck"
+                                                          Content="영역 바깥에 놓아도 가까운 곳에 자동 맞추기"
+                                                          Click="OnSnapUxOptionChanged" />
+                                                <Border Style="{StaticResource HelpBadgeStyle}" Margin="6,0,0,0" Width="16" Height="16" CornerRadius="8">
+                                                    <Border.ToolTip>
+                                                        <ToolTip>
+                                                            <TextBlock Text="지정 영역이 없는 빈 화면에서 마우스를 놓으면 가장 가까운 영역으로 자동 배치합니다." TextWrapping="Wrap" />
+                                                        </ToolTip>
+                                                    </Border.ToolTip>
+                                                    <TextBlock Text="?" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink48Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                            </StackPanel>
 
-                                            <CheckBox x:Name="SnapMergeCheck"
-                                                      VerticalContentAlignment="Top"
-                                                      Click="OnSnapUxOptionChanged">
-                                                <StackPanel Margin="3,-2,0,0">
-                                                    <TextBlock Text="두 영역 합쳐서 크게 배치하기 (Ctrl)"
-                                                               FontSize="12.5"
-                                                               FontWeight="Medium"
-                                                               Foreground="{DynamicResource InkBrush}" />
-                                                    <TextBlock Text="스냅 중 Ctrl 키를 누른 채 여러 영역을 지나가면 두 영역을 합친 크기로 한 번에 맞춥니다."
-                                                               FontSize="11.5"
-                                                               Foreground="{DynamicResource Ink48Brush}"
-                                                               TextWrapping="Wrap" />
-                                                </StackPanel>
-                                            </CheckBox>
+                                            <StackPanel Orientation="Horizontal">
+                                                <CheckBox x:Name="SnapMergeCheck"
+                                                          Content="두 영역 합쳐서 크게 배치하기 (Ctrl)"
+                                                          Click="OnSnapUxOptionChanged" />
+                                                <Border Style="{StaticResource HelpBadgeStyle}" Margin="6,0,0,0" Width="16" Height="16" CornerRadius="8">
+                                                    <Border.ToolTip>
+                                                        <ToolTip>
+                                                            <TextBlock Text="스냅 중 Ctrl 키를 누른 채 여러 영역을 지나가면 두 영역을 합친 크기로 한 번에 맞춥니다." TextWrapping="Wrap" />
+                                                        </ToolTip>
+                                                    </Border.ToolTip>
+                                                    <TextBlock Text="?" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink48Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                            </StackPanel>
                                         </StackPanel>
                                     </Border>
 
@@ -953,25 +957,32 @@
                                 </StackPanel>
                             </Border>
 
-                            <!-- Card 2: v1.2 화면 배치 · 테마 · 표시 · 제외 앱 -->
-                            <Border Style="{StaticResource GroupCardStyle}" Margin="0,0,0,14">
+                            <!-- Card 2: 화면 배치 · 테마 · 표시 · 제외 앱 -->
+                            <Border Style="{StaticResource GroupCardStyle}" Padding="13,11" Margin="0,0,0,12">
                                 <StackPanel>
                                     <TextBlock Text="화면 배치 · 테마 · 표시"
-                                               FontSize="14.5"
+                                               FontSize="14"
                                                FontWeight="SemiBold"
                                                Foreground="{DynamicResource InkBrush}"
-                                               Margin="0,0,0,10" />
+                                               Margin="0,0,0,9" />
 
-                                    <!-- Theme Row -->
-                                    <Border Style="{StaticResource WhiteCardStyle}" Margin="0,0,0,8" Padding="12,9">
+                                    <!-- Theme Row (Compact with ? tooltip) -->
+                                    <Border Style="{StaticResource WhiteCardStyle}" Margin="0,0,0,8" Padding="12,8">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <StackPanel VerticalAlignment="Center">
-                                                <TextBlock Text="앱 테마" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" />
-                                                <TextBlock Text="Windows 시스템 테마에 자동으로 맞추거나 직접 선택합니다." FontSize="12" Foreground="{DynamicResource Ink48Brush}" />
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="앱 테마" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center" />
+                                                <Border Style="{StaticResource HelpBadgeStyle}" Margin="5,0,0,0" Width="16" Height="16" CornerRadius="8">
+                                                    <Border.ToolTip>
+                                                        <ToolTip>
+                                                            <TextBlock Text="Windows 시스템 라이트/다크 설정에 자동으로 맞추거나 원하는 테마를 직접 고정합니다." TextWrapping="Wrap" />
+                                                        </ToolTip>
+                                                    </Border.ToolTip>
+                                                    <TextBlock Text="?" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink48Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
                                             </StackPanel>
                                             <Border Grid.Column="1"
                                                     Background="{DynamicResource ParchmentBrush}"
@@ -988,28 +999,59 @@
                                         </Grid>
                                     </Border>
 
-                                    <!-- Gap / Margin / OSD Row -->
+                                    <!-- Gap / Margin Sliders + OSD Row -->
                                     <Border Style="{StaticResource WhiteCardStyle}" Margin="0,0,0,8" Padding="12,9">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="12" />
+                                                <ColumnDefinition Width="16" />
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="14" />
+                                                <ColumnDefinition Width="16" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
 
+                                            <!-- Window Gap Slider -->
                                             <StackPanel Grid.Column="0">
-                                                <TextBlock Text="창 간격 (Gap, 0~32 px)" FontSize="12" Foreground="{DynamicResource Ink48Brush}" Margin="0,0,0,3" />
-                                                <TextBox x:Name="WindowGapBox" Style="{StaticResource KeytileTextBoxStyle}" Height="30" LostFocus="OnGapMarginLostFocus" />
+                                                <Grid Margin="0,0,0,2">
+                                                    <TextBlock Text="창 간격 (Gap)" FontSize="12" Foreground="{DynamicResource Ink48Brush}" VerticalAlignment="Center" />
+                                                    <TextBlock x:Name="WindowGapValueText"
+                                                               Text="0 px"
+                                                               FontSize="12"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource PrimaryBrush}"
+                                                               HorizontalAlignment="Right" />
+                                                </Grid>
+                                                <Slider x:Name="WindowGapSlider"
+                                                        Style="{StaticResource KeytileSliderStyle}"
+                                                        Minimum="0"
+                                                        Maximum="32"
+                                                        TickFrequency="2"
+                                                        IsSnapToTickEnabled="True"
+                                                        ValueChanged="OnGapMarginSliderChanged" />
                                             </StackPanel>
 
+                                            <!-- Screen Margin Slider -->
                                             <StackPanel Grid.Column="2">
-                                                <TextBlock Text="화면 여백 (Margin, 0~32 px)" FontSize="12" Foreground="{DynamicResource Ink48Brush}" Margin="0,0,0,3" />
-                                                <TextBox x:Name="ScreenMarginBox" Style="{StaticResource KeytileTextBoxStyle}" Height="30" LostFocus="OnGapMarginLostFocus" />
+                                                <Grid Margin="0,0,0,2">
+                                                    <TextBlock Text="화면 여백 (Margin)" FontSize="12" Foreground="{DynamicResource Ink48Brush}" VerticalAlignment="Center" />
+                                                    <TextBlock x:Name="ScreenMarginValueText"
+                                                               Text="0 px"
+                                                               FontSize="12"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource PrimaryBrush}"
+                                                               HorizontalAlignment="Right" />
+                                                </Grid>
+                                                <Slider x:Name="ScreenMarginSlider"
+                                                        Style="{StaticResource KeytileSliderStyle}"
+                                                        Minimum="0"
+                                                        Maximum="32"
+                                                        TickFrequency="2"
+                                                        IsSnapToTickEnabled="True"
+                                                        ValueChanged="OnGapMarginSliderChanged" />
                                             </StackPanel>
 
-                                            <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,0,0,4">
+                                            <!-- OSD Toggle -->
+                                            <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
                                                 <TextBlock Text="배치 알림(OSD)" FontSize="12.5" Foreground="{DynamicResource Ink80Brush}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                                 <CheckBox x:Name="OsdToastToggle" Style="{StaticResource PillToggleSwitchStyle}" Click="OnOsdToggleClick" />
                                             </StackPanel>

@@ -83,6 +83,23 @@ public sealed class InstalledAppSearchService
         return Search(query: null, maxResults: 500);
     }
 
+    public AppSearchEntry? FindByProcessName(string processName)
+    {
+        string norm = ConfigValidator.NormalizeProcessName(processName);
+        if (string.IsNullOrEmpty(norm))
+            return null;
+
+        var cached = GetInstalledAppsSnapshot();
+        var hit = cached.FirstOrDefault(a => string.Equals(a.ProcessName, norm, StringComparison.OrdinalIgnoreCase));
+        if (hit is not null)
+            return hit;
+
+        string? runningExe = TryGetRunningExePath(norm);
+        return runningExe is not null
+            ? new AppSearchEntry(norm, norm, true, runningExe)
+            : null;
+    }
+
     public IReadOnlyList<AppSearchEntry> Search(string? query, int maxResults = 16)
     {
         var running = _windowCapture.GetRunningExternalApps(maxCount: 60);
