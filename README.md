@@ -5,6 +5,7 @@
 [![Latest Release](https://img.shields.io/github/v/release/korea-hkh/Keytile?label=%EC%B5%9C%EC%8B%A0%20%EB%A6%B4%EB%A6%AC%EC%8A%A4&color=0066CC)](https://github.com/korea-hkh/Keytile/releases/latest)
 [![Download Installer](https://img.shields.io/badge/%EC%84%A4%EC%B9%98%20%ED%8C%8C%EC%9D%BC%20%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-Keytile--Setup--v1.3.1--x64.exe-1B7F46)](https://github.com/korea-hkh/Keytile/releases/download/v1.3.1/Keytile-Setup-v1.3.1-x64.exe)
 [![Download Portable](https://img.shields.io/badge/%ED%8F%AC%ED%84%B0%EB%B8%94%20ZIP%20%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-win--x64-555555)](https://github.com/korea-hkh/Keytile/releases/download/v1.3.1/Keytile-v1.3.1-win-x64-self-contained.zip)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **단축키 한 번으로 1/2 · 1/3 · 2/3 · 4분할과 나만의 지정 영역에 창을 정확하게 배치**하고, **`Shift + 드래그` 스냅**으로 가로/세로 멀티 모니터별 레이아웃까지 자유롭게 전환할 수 있는 단일 목적 데스크톱 유틸리티입니다.
 
@@ -124,3 +125,9 @@ Keytile/
 - [제품 요구사항 정의서 (PRD.md)](PRD.md)
 - [기술 아키텍처 정의서 (TRD.md)](TRD.md)
 - [UI 명세서 (UI_SPEC.md)](UI_SPEC.md)
+
+---
+
+## 라이선스
+
+이 프로젝트는 [MIT License](LICENSE)를 따릅니다.
